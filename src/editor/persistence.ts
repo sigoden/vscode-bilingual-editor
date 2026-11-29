@@ -12,6 +12,7 @@ export class Persistence {
   private lastApplied: string;
   private applyingText: string | undefined;
   private applying = false;
+  private pendingApply = false;
   private inFlight: Promise<void> | null = null;
 
   constructor(
@@ -50,6 +51,7 @@ export class Persistence {
 
   private async applyCurrent(): Promise<void> {
     if (this.applying) {
+      this.pendingApply = true;
       return;
     }
     const next = this.getText();
@@ -63,28 +65,36 @@ export class Persistence {
     if (this.inFlight) {
       await this.inFlight;
     }
-    await this.apply(text);
+    await this.apply(text, true);
   }
 
   dispose(): void {
     this.debouncer.dispose();
   }
 
-  private async apply(next: string): Promise<void> {
-    const operation = this.doApply(next);
+  private async apply(next: string, force = false): Promise<void> {
+    const operation = this.doApply(next, force);
     this.inFlight = operation;
     try {
       await operation;
     } finally {
       this.inFlight = null;
+      if (this.pendingApply) {
+        this.pendingApply = false;
+        void this.applyCurrent();
+      }
     }
   }
 
-  private async doApply(next: string): Promise<void> {
-    if (next === this.lastApplied) {
+  private async doApply(next: string, force = false): Promise<void> {
+    if (!force && next === this.lastApplied) {
       return;
     }
-    const current = this.lastApplied;
+    const current = force ? this.document.getText() : this.lastApplied;
+    if (current === next) {
+      this.lastApplied = next;
+      return;
+    }
     const edit = minimalEdit(current, next);
     if (!edit) {
       return;

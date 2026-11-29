@@ -57,4 +57,8 @@ describe('inline markdown', () => {
     expect(validateInlineTranslation(source, '```\nHallo\n```').ok).toBe(false);
     expect(validateInlineTranslation(source, 'x'.repeat(500)).ok).toBe(false);
   });
+
+  it('does not apply length heuristics to very short labels', () => {
+    expect(validateInlineTranslation([{ type: 'text', text: 'Hi' }], '[zh-CN] «Hi»').ok).toBe(true);
+  });
 });

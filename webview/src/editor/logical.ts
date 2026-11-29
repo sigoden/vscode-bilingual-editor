@@ -9,6 +9,31 @@ import type {
 } from '../../../src/document/model';
 import type { PMDocument, PMNode } from './schema';
 
+const MARK_ORDER: Record<string, number> = {
+  bold: 0,
+  italic: 1,
+  strike: 2,
+  code: 3,
+  link: 4,
+};
+
+function canonicalMarks(marks: Mark[] | undefined): Mark[] | undefined {
+  if (!marks || marks.length === 0) {
+    return undefined;
+  }
+  return [...marks].sort((a, b) => (MARK_ORDER[a.type] ?? 9) - (MARK_ORDER[b.type] ?? 9));
+}
+
+function canonicalInline(nodes: InlineNode[]): InlineNode[] {
+  return nodes.map((node) => {
+    if (node.type !== 'text') {
+      return node;
+    }
+    const marks = canonicalMarks(node.marks);
+    return marks ? { ...node, marks } : { type: 'text', text: node.text };
+  });
+}
+
 export interface LogicalNode {
   id: string;
   type: BlockType;
@@ -84,7 +109,8 @@ export function logicalInlineFromPm(nodes: PMNode[] | undefined): InlineNode[] {
           });
         }
       }
-      result.push({ type: 'text', text: node.text, ...(marks.length > 0 ? { marks } : {}) });
+      const canonical = canonicalMarks(marks);
+      result.push({ type: 'text', text: node.text, ...(canonical ? { marks: canonical } : {}) });
     }
   }
   return result;
@@ -203,7 +229,7 @@ function blockToLogical(lang: LangCode, node: BlockNode): LogicalNode {
         id: node.id,
         type: node.type,
         attrs,
-        content: [...(node.langs[lang]?.content ?? [])],
+        content: canonicalInline(node.langs[lang]?.content ?? []),
       };
     case 'image':
       return {

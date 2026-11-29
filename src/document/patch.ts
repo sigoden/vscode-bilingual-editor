@@ -1,5 +1,5 @@
 import type { BlockNode, BilingualDocument, InlineNode, LangCode, LangSlot } from './model';
-import { inlineToPlainText, isContainerBlock, isLeafBlock, otherLang } from './model';
+import { isContainerBlock, isLeafBlock, otherLang } from './model';
 import { collectBlockIds, walkBlocks } from './ids';
 import { isAllowedChild } from './invariants';
 import { cloneModel } from './serialize';
@@ -122,7 +122,7 @@ function removeNode(root: BilingualDocument, blockId: string): BlockNode | undef
 }
 
 function isEmptyContent(content: InlineNode[]): boolean {
-  return content.length === 0 || inlineToPlainText(content).trim().length === 0;
+  return content.length === 0 || content.every((node) => node.type === 'text' && node.text.trim().length === 0);
 }
 
 function applyStructural(root: BilingualDocument, op: EditOp, result: ApplyResult): boolean {
@@ -219,6 +219,9 @@ function applyStructural(root: BilingualDocument, op: EditOp, result: ApplyResul
     target.type = op.type;
     if (op.attrs) {
       target.attrs = { ...(target.attrs ?? {}), ...op.attrs };
+    }
+    if (op.type === 'paragraph' && target.attrs) {
+      delete target.attrs.level;
     }
     result.changedBlocks.push(op.blockId);
     return true;

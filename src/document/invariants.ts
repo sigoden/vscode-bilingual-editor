@@ -56,6 +56,17 @@ export function checkInvariants(doc: BilingualDocument): InvariantIssue[] {
       });
     }
 
+    if (node.type === 'heading') {
+      const level = node.attrs?.level;
+      if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6) {
+        issues.push({
+          code: 'invalid-heading-level',
+          message: 'Heading level must be an integer from 1 to 6.',
+          blockId: node.id,
+        });
+      }
+    }
+
     if (isLeafBlock(node)) {
       checkLeaf(node, issues);
     }

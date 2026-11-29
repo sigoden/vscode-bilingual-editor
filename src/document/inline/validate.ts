@@ -73,11 +73,14 @@ export function validateInlineTranslation(source: InlineNode[], output: string):
 
   const sourceText = inlineToMarkdown(source).trim();
   const sourceLength = Math.max(1, sourceText.length);
-  if (trimmed.length > sourceLength * 4) {
-    return { ok: false, reason: 'too-long' };
-  }
-  if (trimmed.length < sourceLength * 0.25) {
-    return { ok: false, reason: 'too-short' };
+  // Length heuristics are unreliable for very short labels and headings.
+  if (sourceLength >= 10) {
+    if (trimmed.length > sourceLength * 4) {
+      return { ok: false, reason: 'too-long' };
+    }
+    if (trimmed.length < sourceLength * 0.25) {
+      return { ok: false, reason: 'too-short' };
+    }
   }
 
   const nodes = fromMarkdownInline(trimmed);

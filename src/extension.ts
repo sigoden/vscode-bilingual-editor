@@ -97,10 +97,11 @@ async function newDocument(context: vscode.ExtensionContext): Promise<void> {
   if (title === undefined) {
     return;
   }
-  const uri = await saveDialog('untitled.bilingual.json', 'Bilingual JSON', ['bilingual.json']);
-  if (!uri) {
+  const chosen = await saveDialog('untitled.bilingual.json', 'Bilingual JSON', ['json']);
+  if (!chosen) {
     return;
   }
+  const uri = ensureBilingualFileName(chosen);
   const doc = createStarterDocument(primaryLang, secondaryLang, title || 'Untitled');
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(doc)));
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
@@ -160,10 +161,11 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
   }
 
   const baseName = path.basename(selected.fsPath, path.extname(selected.fsPath));
-  const uri = await saveDialog(`${baseName}.bilingual.json`, 'Bilingual JSON', ['bilingual.json'], selected);
-  if (!uri) {
+  const chosen = await saveDialog(`${baseName}.bilingual.json`, 'Bilingual JSON', ['json'], selected);
+  if (!chosen) {
     return;
   }
+  const uri = ensureBilingualFileName(chosen);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(document)));
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
   void context;
@@ -185,6 +187,14 @@ async function exportMarkdown(which: 'primary' | 'secondary'): Promise<void> {
   }
   const markdown = documentToMarkdown(session.model, lang);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(markdown));
+}
+
+function ensureBilingualFileName(uri: vscode.Uri): vscode.Uri {
+  if (/\.bilingual\.json$/i.test(uri.fsPath)) {
+    return uri;
+  }
+  const base = /\.json$/i.test(uri.fsPath) ? uri.fsPath.replace(/\.json$/i, '') : uri.fsPath;
+  return vscode.Uri.file(`${base}.bilingual.json`);
 }
 
 function validateLang(value: string): string | undefined {

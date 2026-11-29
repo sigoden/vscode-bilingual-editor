@@ -131,7 +131,7 @@ Round-trip guarantees:
 - JSON is the only source of truth. Bilingual Markdown is not round-trippable.
 - One secondary language per document.
 - No collaboration, cloud sync, accounts, translation memory or terminology management.
-- Image assets are not copied; only `alt`/`title` text is translatable.
+- Image assets are not copied; the image itself is read-only and the `alt` text is translatable. The `title` attribute is preserved but not queued for translation in v1.
 - Inline math, footnotes and inline HTML are not modeled. Block-level unknown constructs are preserved as read-only raw blocks.
 - RTL languages render with correct `lang` and `dir` attributes; full bidi editing polish is out of scope for v1.
 - A file edited externally into invalid JSON keeps the last valid in-memory model and becomes read-only until it is fixed or reverted.

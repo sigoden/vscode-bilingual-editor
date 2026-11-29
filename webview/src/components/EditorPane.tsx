@@ -42,6 +42,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
   const applyingRemote = useRef(false);
   const composing = useRef(false);
   const pendingCompositionUpdate = useRef(false);
+  const pendingRebuild = useRef(false);
   const lastRebuildSeq = useRef(-1);
   const lastPatchSeq = useRef(-1);
   const programmaticScrollUntil = useRef(0);
@@ -115,6 +116,11 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
                 sendUpdate();
               }
               applyLatestPatch();
+              if (pendingRebuild.current) {
+                pendingRebuild.current = false;
+                const state = useDocumentStore.getState();
+                rebuildEditor(state.rebuild.skipLang);
+              }
             }, 0);
             return false;
           },
@@ -192,19 +198,27 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
     if (state.patch.seq === lastPatchSeq.current) {
       return;
     }
-    lastPatchSeq.current = state.patch.seq;
     if (!state.patch.langs.includes(langRef.current)) {
+      lastPatchSeq.current = state.patch.seq;
       return;
     }
     if (composing.current) {
       return;
     }
+    lastPatchSeq.current = state.patch.seq;
+    const selection = captureSelection(current);
+    const scroll = captureScroll(current);
+    const wasFocused = current.isFocused;
     applyingRemote.current = true;
     try {
       applyRemoteBlocks(current, state.patch.blocks, langRef.current);
     } finally {
       applyingRemote.current = false;
     }
+    if (wasFocused) {
+      restoreSelection(current, selection);
+    }
+    requestAnimationFrame(() => restoreScroll(current, scroll));
     refreshSnapshot(current, state.patch.blocks);
   }, [refreshSnapshot]);
 
@@ -216,11 +230,11 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
     if (rebuild.seq === lastRebuildSeq.current) {
       return;
     }
-    lastRebuildSeq.current = rebuild.seq;
     if (composing.current) {
-      pendingCompositionUpdate.current = true;
+      pendingRebuild.current = true;
       return;
     }
+    lastRebuildSeq.current = rebuild.seq;
     rebuildEditor(rebuild.skipLang);
   }, [rebuild.seq, rebuild.skipLang, rebuildEditor]);
 

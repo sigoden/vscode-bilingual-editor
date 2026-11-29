@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
+import type { Node as PMNodeModel } from '@tiptap/pm/model';
 import type { BlockNode, LangCode } from '../../../src/document/model';
 import { blocksToLogical, logicalToPm } from './logical';
 import type { PMNode } from './schema';
@@ -30,7 +30,7 @@ export function applyRemoteBlocks(editor: Editor, blocks: BlockNode[], lang: Lan
   }
   const transaction = editor.state.tr;
   let applied = 0;
-  const replacements: Array<{ pos: number; size: number; replacement: PMNode }> = [];
+  const replacements: Array<{ pos: number; size: number; replacement: PMNodeModel }> = [];
   for (const block of blocks) {
     const found = findNodePosition(editor, block.id);
     if (!found) {
@@ -43,11 +43,11 @@ export function applyRemoteBlocks(editor: Editor, blocks: BlockNode[], lang: Lan
     replacements.push({
       pos: found.pos,
       size: found.node.nodeSize,
-      replacement: logicalToPm(logical),
+      replacement: editor.schema.nodeFromJSON(logicalToPm(logical)),
     });
   }
   for (const entry of replacements.sort((a, b) => b.pos - a.pos)) {
-    transaction.replaceWith(entry.pos, entry.pos + entry.size, entry.replacement as never);
+    transaction.replaceWith(entry.pos, entry.pos + entry.size, entry.replacement);
     applied += 1;
   }
   if (applied > 0) {

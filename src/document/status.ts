@@ -1,5 +1,4 @@
 import type { BlockStatus, LangCode, LeafBlock, TranslationErrorCode } from './model';
-import { inlineToPlainText } from './model';
 
 export type RuntimeStatus = 'pending' | 'translating' | 'error';
 
@@ -13,7 +12,10 @@ function isEmptySide(leaf: LeafBlock, lang: LangCode): boolean {
   if (!slot) {
     return true;
   }
-  return slot.content.length === 0 || inlineToPlainText(slot.content).trim().length === 0;
+  return (
+    slot.content.length === 0 ||
+    slot.content.every((node) => node.type === 'text' && node.text.trim().length === 0)
+  );
 }
 
 function linked(leaf: LeafBlock, side: LangCode, other: LangCode): boolean {

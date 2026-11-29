@@ -1,13 +1,15 @@
 .vscode/**
+.vscode-test/**
 .gitignore
 src/**
 webview/**
 tests/**
 tmp/**
+coverage/**
 node_modules/**
 esbuild.mjs
 vitest.config.ts
 tsconfig*.json
 **/*.map
 **/*.ts
-!dist/**
+dist/test-suite.js

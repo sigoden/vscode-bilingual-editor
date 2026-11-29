@@ -507,7 +507,8 @@ export class DocumentSession implements vscode.Disposable {
       this.sendInit(webview);
       return;
     }
-    if (docRevision !== this.docRevision) {
+    const hasStructural = ops.some((op) => op.kind !== 'content');
+    if (hasStructural && docRevision !== this.docRevision) {
       this.sendStateTo(webview, 'conflict');
       return;
     }
@@ -556,10 +557,23 @@ export class DocumentSession implements vscode.Disposable {
     this.persistence.schedule();
     this.rebuildStatuses();
 
+    const rejectedIds = [...new Set(
+      result.rejected
+        .map((entry) => ('blockId' in entry.op ? entry.op.blockId : ''))
+        .filter((id): id is string => id.length > 0),
+    )];
+    const rejectedLangs = [
+      ...new Set(
+        result.rejected
+          .map((entry) => (entry.op.kind === 'content' ? entry.op.lang : undefined))
+          .filter((value): value is LangCode => value !== undefined),
+      ),
+    ];
+
     if (result.structural) {
       for (const view of this.views.values()) {
         if (view.webview === webview) {
-          this.post(view.webview, this.stateMessage('structural', lang));
+          this.post(view.webview, this.stateMessage('structural', rejectedIds.length > 0 ? undefined : lang));
         } else {
           this.post(view.webview, this.stateMessage('structural'));
         }
@@ -579,7 +593,22 @@ export class DocumentSession implements vscode.Disposable {
       }
     }
 
-    this.post(webview, { type: 'ack', docRevision: this.docRevision, rejected: [] } satisfies AckMessage);
+    if (rejectedIds.length > 0 && !result.structural) {
+      const correctionBlocks = rejectedIds
+        .map((id) => this.findBlock(id))
+        .filter((node): node is BlockNode => node !== undefined);
+      if (correctionBlocks.length > 0) {
+        this.post(
+          webview,
+          this.blockUpdate(correctionBlocks, rejectedLangs.length > 0 ? rejectedLangs : [lang], 'conflict'),
+        );
+      }
+    }
+
+    this.post(
+      webview,
+      { type: 'ack', docRevision: this.docRevision, rejected: rejectedIds } satisfies AckMessage,
+    );
     this.broadcastStatuses();
 
     if (this.settings.translation.autoTranslate && this.translator) {
@@ -597,10 +626,18 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   private enqueueForContentChange(change: ContentChange): void {
+    const unitId = this.unitIdForBlock(change.blockId);
     if (change.sourceEmpty) {
+      for (const lang of [this.model.meta.primaryLang, this.model.meta.secondaryLang]) {
+        const key = this.runtimeKey(unitId, lang);
+        this.runtime.delete(key);
+        this.latestTask.set(key, -1);
+        this.invalidRetries.delete(key);
+      }
+      this.rebuildStatuses();
+      this.broadcastStatuses();
       return;
     }
-    const unitId = this.unitIdForBlock(change.blockId);
     const editedKey = this.runtimeKey(unitId, change.lang);
     this.queue?.cancel(unitId, change.lang);
     this.latestTask.set(editedKey, -1);
@@ -639,7 +676,7 @@ export class DocumentSession implements vscode.Disposable {
     force: boolean,
     correction?: string,
   ): void {
-    if (!this.translator || !this.queue) {
+    if (!this.translator || !this.queue || this.readOnly || this.invalid) {
       return;
     }
     const unit = findUnit(this.model, unitId);
@@ -679,7 +716,7 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   private applyTranslationResult(prepared: PreparedRequest, result: TranslationResult, taskId: number): void {
-    if (this.disposed) {
+    if (this.disposed || this.readOnly || this.invalid) {
       return;
     }
     const targetLang = prepared.request.targetLang;
@@ -718,6 +755,9 @@ export class DocumentSession implements vscode.Disposable {
     }
 
     this.invalidRetries.delete(key);
+    logInfo(
+      `Translated ${prepared.unit.id} ${prepared.request.sourceLang}->${prepared.request.targetLang} in ${result.latencyMs}ms`,
+    );
     const applied = applyValidatedTranslation(this.model, prepared, validation.value);
     this.model = applied.model;
     this.model.meta.updatedAt = new Date().toISOString();
@@ -762,6 +802,9 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   private retranslateAll(): void {
+    if (this.readOnly || this.invalid) {
+      return;
+    }
     const primary = this.model.meta.primaryLang;
     const secondary = this.model.meta.secondaryLang;
     for (const unit of collectUnits(this.model)) {
@@ -776,6 +819,9 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   private async setLanguages(primaryLang?: LangCode, secondaryLang?: LangCode): Promise<void> {
+    if (this.readOnly || this.invalid) {
+      return;
+    }
     const nextPrimary = primaryLang?.trim() || this.model.meta.primaryLang;
     const nextSecondary = secondaryLang?.trim() || this.model.meta.secondaryLang;
     if (nextPrimary === nextSecondary) {
@@ -880,6 +926,10 @@ export class DocumentSession implements vscode.Disposable {
       return;
     }
     await this.persistence.forceApply(this.lastValidText);
+    if (this.document.getText() !== this.lastValidText) {
+      this.toastToAll('error', 'Could not restore the last valid state.');
+      return;
+    }
     try {
       this.model = parseText(this.lastValidText);
       this.invalid = false;
@@ -913,6 +963,7 @@ export class DocumentSession implements vscode.Disposable {
     }
     const text = event.document.getText();
     if (this.persistence.isOwnChange(text)) {
+      this.broadcastStatuses();
       return;
     }
     this.adoptExternalText(text);
@@ -920,6 +971,7 @@ export class DocumentSession implements vscode.Disposable {
 
   private adoptExternalText(text: string): void {
     if (text.trim().length === 0) {
+      this.setInvalid('The document is empty.', !!this.lastValidText);
       return;
     }
     try {
@@ -1085,7 +1137,8 @@ export class DocumentSession implements vscode.Disposable {
     }
     this.disposed = true;
     this.queue?.dispose();
-    this.persistence.dispose();
+    const persistence = this.persistence;
+    void persistence.flush().finally(() => persistence.dispose());
     for (const disposable of this.disposables) {
       disposable.dispose();
     }

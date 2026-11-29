@@ -41,6 +41,15 @@ export const BlockId = Extension.create({
             if (node.isText || !BLOCK_ID_TYPES.includes(node.type.name)) {
               return true;
             }
+            // The paragraph inside a table cell is a synthetic wrapper; the
+            // cell itself owns the model id.
+            const parentName = newState.doc.resolve(pos).parent.type.name;
+            if (
+              (parentName === 'tableCell' || parentName === 'tableHeader') &&
+              (node.type.name === 'paragraph' || node.type.name === 'heading')
+            ) {
+              return true;
+            }
             const current = node.attrs.blockId as string | null;
             if (!current || used.has(current)) {
               const id = createBlockId();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProviderForm, TranslationSettingsView } from '../bridge/messages';
 import { postMessage } from '../bridge/messages';
 import { useDocumentStore } from '../stores/documentStore';
@@ -17,17 +17,23 @@ export function SettingsPanel() {
   const [showBadges, setShowBadges] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
+  const initialized = useRef(false);
 
   useEffect(() => {
+    if (!open) {
+      initialized.current = false;
+      return;
+    }
     const current = useDocumentStore.getState().settings;
-    if (open && current) {
+    if (!initialized.current && current) {
+      initialized.current = true;
       setProvider({ ...current.provider });
       setTranslation({ ...current.translation });
       setShowBadges(current.ui.showBlockBadges);
       setApiKey(null);
       clearTestResult();
     }
-  }, [open, clearTestResult]);
+  }, [open, settings, clearTestResult]);
 
   if (!open || !provider || !translation) {
     return null;

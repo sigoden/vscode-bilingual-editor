@@ -110,7 +110,10 @@ export function validateUnitOutput(
     }
     const source = findNode(model, prepared.unit.id);
     const sourceText = source?.type === 'image' ? source.alt[prepared.request.sourceLang]?.text ?? '' : '';
-    if (sourceText.length > 0 && (trimmed.length > sourceText.length * 4 || trimmed.length < sourceText.length * 0.25)) {
+    if (
+      sourceText.length >= 10 &&
+      (trimmed.length > sourceText.length * 4 || trimmed.length < sourceText.length * 0.25)
+    ) {
       return { ok: false, reason: 'length-mismatch' };
     }
     return { ok: true, value: { kind: 'text', text: trimmed } };
