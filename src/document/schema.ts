@@ -156,6 +156,9 @@ export function normalizeUnknownBlocks(rawBlocks: unknown): unknown {
         },
       };
     }
+    if (type === 'codeBlock' && (record.attrs === undefined || record.attrs === null)) {
+      record.attrs = {};
+    }
     if (Array.isArray(record.children)) {
       record.children = normalizeUnknownBlocks(record.children);
     }

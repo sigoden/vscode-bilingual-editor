@@ -146,6 +146,9 @@ export function serializeBlock(node: BlockNode): Record<string, unknown> {
   } else if (node.type === 'blockquote' || node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'listItem' || node.type === 'table' || node.type === 'tableRow') {
     result.children = node.children.map(serializeBlock);
   } else if (node.type === 'codeBlock') {
+    if (!result.attrs) {
+      result.attrs = {};
+    }
     result.text = node.text;
   } else if (node.type === 'image') {
     result.alt = serializeTextSlotMap(node.alt) ?? {};

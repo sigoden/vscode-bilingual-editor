@@ -84,6 +84,21 @@ describe('webview logical conversion', () => {
     expect(image?.altText).toBe('Diagram');
   });
 
+  it('drops string image dimensions that the document format does not allow', () => {
+    const logical = logicalFromPmDocument({
+      type: 'doc',
+      content: [
+        {
+          type: 'image',
+          attrs: { blockId: 'b_image', src: 'x.png', alt: null, title: null, width: '120', height: '80' },
+        },
+      ],
+    });
+    expect(logical[0]).toMatchObject({ id: 'b_image', type: 'image', src: 'x.png' });
+    expect(logical[0]?.attrs).not.toHaveProperty('width');
+    expect(logical[0]?.attrs).not.toHaveProperty('height');
+  });
+
   it('converts markdown inline content without losing marks', () => {
     const content = fromMarkdownInline('Hello **world**');
     expect(inlineToMarkdown(content)).toBe('Hello **world**');

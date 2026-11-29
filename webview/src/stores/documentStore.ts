@@ -43,6 +43,7 @@ interface DocumentState {
   readOnly: boolean;
   readOnlyReason: string | undefined;
   canRevert: boolean;
+  canUndo: boolean;
   rebuild: RebuildSignal;
   patch: PatchSignal;
   toast: { level: 'info' | 'warning' | 'error'; message: string } | null;
@@ -85,6 +86,7 @@ function baseFromInit(message: InitMessage): Partial<DocumentState> {
     readOnly: message.readOnly,
     readOnlyReason: message.readOnlyReason,
     canRevert: message.canRevert,
+    canUndo: message.canUndo,
   };
 }
 
@@ -102,6 +104,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   readOnly: false,
   readOnlyReason: undefined,
   canRevert: false,
+  canUndo: false,
   rebuild: { seq: 0, reason: 'init' },
   patch: { seq: 0, blocks: [], langs: [], reason: 'remote' },
   toast: null,
@@ -134,6 +137,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           readOnly: state.readOnly,
           readOnlyReason: state.readOnlyReason,
           canRevert: state.canRevert,
+          canUndo: state.canUndo,
           provider: state.provider,
           settings: state.settings,
           queue: state.queue,
@@ -199,6 +203,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           readOnly: invalid.invalid,
           readOnlyReason: invalid.invalid ? invalid.message : undefined,
           canRevert: invalid.canRevert,
+          canUndo: invalid.canUndo,
         });
         return;
       }

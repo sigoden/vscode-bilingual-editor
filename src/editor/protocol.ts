@@ -68,6 +68,7 @@ export interface BaseState {
   readOnly: boolean;
   readOnlyReason?: string;
   canRevert: boolean;
+  canUndo: boolean;
   provider: ProviderState;
   settings: SettingsView;
   queue: QueueState;
@@ -123,6 +124,7 @@ export interface InvalidMessage {
   invalid: boolean;
   message: string;
   canRevert: boolean;
+  canUndo: boolean;
 }
 
 export interface ToastMessage {

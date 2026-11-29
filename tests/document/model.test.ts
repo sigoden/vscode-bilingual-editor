@@ -2,9 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { createBlockId, ensureUniqueIds } from '../../src/document/ids';
 import { checkInvariants } from '../../src/document/invariants';
 import { deriveStatus } from '../../src/document/status';
-import { migrate, parseText, createStarterDocument, UnsupportedVersionError } from '../../src/document/migration';
+import {
+  migrate,
+  parseText,
+  createStarterDocument,
+  UnsupportedVersionError,
+  validateDocumentText,
+} from '../../src/document/migration';
 import { serializeDocument } from '../../src/document/serialize';
-import { documentWith, paragraph, slot, text } from '../factories';
+import { documentWith, heading, paragraph, slot, text } from '../factories';
 
 describe('ids', () => {
   it('creates 12 character base64url ids and they are unique', () => {
@@ -104,6 +110,61 @@ describe('migration', () => {
     const parsed = migrate({ ...doc, blocks: [] });
     expect(parsed.blocks).toHaveLength(1);
     expect(parsed.blocks[0]?.type).toBe('paragraph');
+  });
+});
+
+describe('write validation', () => {
+  it('accepts a serialized valid document', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('hi') })]);
+    expect(validateDocumentText(serializeDocument(doc))).toEqual({ ok: true });
+  });
+
+  it('rejects text that is not JSON', () => {
+    const result = validateDocumentText('{ not json');
+    expect(result.ok).toBe(false);
+  });
+
+  it('accepts code blocks without a language and keeps the attrs key', () => {
+    const doc = documentWith([{ id: 'b_code', type: 'codeBlock', attrs: {}, text: 'const a = 1;' }]);
+    const serialized = serializeDocument(doc);
+    expect(serialized).toContain('"attrs": {}');
+    expect(validateDocumentText(serialized)).toEqual({ ok: true });
+
+    const parsed = parseText(serialized);
+    expect(parsed.blocks[0]).toMatchObject({ type: 'codeBlock', attrs: {}, text: 'const a = 1;' });
+
+    const legacy = JSON.parse(serialized) as { blocks: Array<Record<string, unknown>> };
+    delete legacy.blocks[0]!.attrs;
+    const migrated = parseText(JSON.stringify(legacy));
+    expect(migrated.blocks[0]).toMatchObject({ type: 'codeBlock', attrs: {} });
+  });
+
+  it('rejects schema and invariant violations without repairing them', () => {
+    const badHeading = documentWith([heading('b_head', 0, { en: slot('title') })]);
+    expect(validateDocumentText(serializeDocument(badHeading)).ok).toBe(false);
+
+    const raggedTable = documentWith([
+      {
+        id: 'b_table',
+        type: 'table',
+        children: [
+          {
+            id: 'b_row_one',
+            type: 'tableRow',
+            children: [
+              { id: 'b_cell_one', type: 'tableCell', langs: { en: slot('a') } },
+              { id: 'b_cell_two', type: 'tableCell', langs: { en: slot('b') } },
+            ],
+          },
+          {
+            id: 'b_row_two',
+            type: 'tableRow',
+            children: [{ id: 'b_cell_three', type: 'tableCell', langs: { en: slot('c') } }],
+          },
+        ],
+      },
+    ]);
+    expect(validateDocumentText(serializeDocument(raggedTable)).ok).toBe(false);
   });
 });
 

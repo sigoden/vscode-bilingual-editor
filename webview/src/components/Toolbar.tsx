@@ -55,6 +55,9 @@ export function Toolbar({ doc, fileName, provider, dirty, onSetLanguages, onRetr
           onChange={(value) => onSetLanguages(undefined, value)}
         />
       </div>
+      <span className="toolbar-title" title={fileName}>
+        {fileName}
+      </span>
       <div className={`${chipClass} provider-chip`} title={provider?.reason ?? providerLabel(provider)}>
         {providerLabel(provider)}
       </div>

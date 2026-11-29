@@ -11,7 +11,14 @@ import type {
 import { inlineToPlainText, isLeafBlock, otherLang } from '../document/model';
 import { walkBlocks } from '../document/ids';
 import { applyEditBatch, canAutoTranslate, type ApplyResult, type ContentChange, type EditOp } from '../document/patch';
-import { createStarterDocument, InvalidDocumentError, migrate, parseText, UnsupportedVersionError } from '../document/migration';
+import {
+  createStarterDocument,
+  InvalidDocumentError,
+  migrate,
+  parseText,
+  UnsupportedVersionError,
+  validateDocumentText,
+} from '../document/migration';
 import { serializeDocument } from '../document/serialize';
 import { deriveStatus, type RuntimeBlockState } from '../document/status';
 import { readSettings, publicSettings, saveProviderSettings, saveUiSettings, type AllSettings } from '../config/settings';
@@ -46,7 +53,8 @@ import type {
   WebviewMessage,
 } from './protocol';
 import { Persistence } from './persistence';
-import { performRedo, performUndo } from './undoBridge';
+import { DocumentHistory } from './history';
+import { adaptEol } from './persistenceText';
 import { logError, logInfo } from '../utils/log';
 
 interface ViewInfo {
@@ -82,6 +90,7 @@ export class DocumentSession implements vscode.Disposable {
   private readonly invalidRetries = new Map<string, number>();
   private readonly statuses = new Map<string, BlockStatus>();
   private readonly errors = new Map<string, TranslationErrorCode>();
+  private readonly history = new DocumentHistory();
   private readonly onActive: (session: DocumentSession) => void;
   private settings: AllSettings;
   private apiKey: string | undefined;
@@ -91,8 +100,10 @@ export class DocumentSession implements vscode.Disposable {
   private disposed = false;
   private lastValidText: string | undefined;
   private focusedUnitId: string | undefined;
-  private pendingExternalReason: Extract<StateReason, 'undo' | 'redo'> | undefined;
   private warnedNotConfigured = false;
+  private unsupportedVersion = false;
+  private deferredExternalText: string | undefined;
+  private rejectedWriteMessage: string | undefined;
 
   private constructor(
     context: vscode.ExtensionContext,
@@ -120,6 +131,7 @@ export class DocumentSession implements vscode.Disposable {
         this.invalid = true;
         this.readOnly = true;
         if (error instanceof UnsupportedVersionError) {
+          this.unsupportedVersion = true;
           this.readOnlyReason =
             'This document uses a newer format than this extension supports. It was opened read-only.';
           this.invalid = true;
@@ -130,7 +142,11 @@ export class DocumentSession implements vscode.Disposable {
       }
     }
 
-    this.persistence = new Persistence(document, () => serializeDocument(this.model));
+    this.persistence = new Persistence(document, () => serializeDocument(this.model), {
+      onCommitted: (previousText) => this.recordHistory(previousText),
+      onSettled: () => this.drainDeferredExternalText(),
+      onRejected: (message) => this.onWriteRejected(message),
+    });
     if (this.invalid) {
       this.persistence.setSuspended(true);
     }
@@ -145,7 +161,7 @@ export class DocumentSession implements vscode.Disposable {
     this.rebuildStatuses();
     this.rebuildQueue();
     logInfo(
-      `Session opened ${this.uri.fsPath}: ${this.model.blocks.length} top-level block(s), ${this.model.meta.primaryLang}->${this.model.meta.secondaryLang}${this.invalid ? ', read-only' : ''}.`,
+      `Session opened ${this.uri.fsPath}: ${this.model.blocks.length} top-level block(s), ${this.model.meta.primaryLang}->${this.model.meta.secondaryLang}, eol=${document.eol === vscode.EndOfLine.CRLF ? 'CRLF' : 'LF'}${this.invalid ? ', read-only' : ''}.`,
     );
   }
 
@@ -223,17 +239,115 @@ export class DocumentSession implements vscode.Disposable {
     await this.persistence.flush();
   }
 
-  retranslateDocument(): void {
-    this.retranslateAll();
+  async undo(): Promise<void> {
+    if (!validateDocumentText(serializeDocument(this.model)).ok) {
+      if (this.lastValidText) {
+        await this.restoreFromHistory(this.lastValidText, 'undo');
+        return;
+      }
+    } else if (!this.invalid && !this.readOnly) {
+      await this.persistence.flush();
+    }
+    const current = this.snapshotText();
+    let target = this.history.undo(current);
+    if (target === undefined && this.invalid && this.lastValidText) {
+      target = this.lastValidText;
+    }
+    if (target === undefined) {
+      this.toastToAll('info', 'Nothing to undo.');
+      return;
+    }
+    await this.restoreFromHistory(target, 'undo');
   }
 
-  noteExternalReason(reason: 'undo' | 'redo'): void {
-    this.pendingExternalReason = reason;
-    setTimeout(() => {
-      if (this.pendingExternalReason === reason) {
-        this.pendingExternalReason = undefined;
-      }
-    }, 2000);
+  async redo(): Promise<void> {
+    if (!this.invalid && !this.readOnly) {
+      await this.persistence.flush();
+    }
+    const target = this.history.redo(this.snapshotText());
+    if (target === undefined) {
+      this.toastToAll('info', 'Nothing to redo.');
+      return;
+    }
+    await this.restoreFromHistory(target, 'redo');
+  }
+
+  /** Current model text, or the document text when the model is not writable. */
+  private snapshotText(): string {
+    const text = serializeDocument(this.model);
+    return validateDocumentText(text).ok ? text : this.document.getText();
+  }
+
+  private adaptedText(text: string): string {
+    return adaptEol(text, this.document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
+  }
+
+  private recordHistory(previousText: string): void {
+    if (this.disposed || previousText.trim().length === 0) {
+      return;
+    }
+    if (!validateDocumentText(previousText).ok) {
+      return;
+    }
+    this.rejectedWriteMessage = undefined;
+    this.history.record(previousText);
+  }
+
+  private async restoreFromHistory(text: string, reason: 'undo' | 'redo'): Promise<void> {
+    if (this.unsupportedVersion) {
+      this.toastToAll('warning', 'This document uses a newer format and cannot be modified.');
+      return;
+    }
+    let next: BilingualDocument;
+    try {
+      next = parseText(text);
+    } catch (error) {
+      logError(`Cannot ${reason}: the stored state is not a valid document.`, error);
+      this.toastToAll('error', `Cannot ${reason}: the stored state is not a valid document.`);
+      return;
+    }
+    this.queue?.cancelAll();
+    this.runtime.clear();
+    this.latestTask.clear();
+    this.invalidRetries.clear();
+    await this.persistence.forceApply(text);
+    if (this.document.getText() !== this.adaptedText(text)) {
+      this.toastToAll('error', `Could not ${reason}: the document could not be written.`);
+      return;
+    }
+    this.persistence.setSuspended(false);
+    this.model = next;
+    this.invalid = false;
+    this.readOnly = false;
+    this.readOnlyReason = undefined;
+    this.docRevision += 1;
+    this.lastValidText = text;
+    this.rejectedWriteMessage = undefined;
+    this.rebuildStatuses();
+    logInfo(`Restored ${this.uri.fsPath} (${reason}).`);
+    for (const view of this.views.values()) {
+      this.post(view.webview, this.stateMessage(reason));
+    }
+    this.broadcastStatuses();
+    if (reason === 'undo' && this.settings.translation.retranslateAfterUndo) {
+      this.retranslateOutdated();
+    }
+  }
+
+  private onWriteRejected(message: string): void {
+    if (this.disposed || this.rejectedWriteMessage === message) {
+      return;
+    }
+    this.rejectedWriteMessage = message;
+    logError(`The last edit was not written safely: ${message}`);
+    this.toastToAll(
+      'error',
+      'The last edit was not written safely. Undo it or revert to the last valid state, then continue editing.',
+    );
+  }
+
+  retranslateDocument(): void {
+    this.retranslateAll();
   }
 
   openSettingsPanel(): void {
@@ -273,9 +387,9 @@ export class DocumentSession implements vscode.Disposable {
         return;
       case 'command':
         if (message.command === 'undo') {
-          void performUndo(this);
+          void this.undo().catch((error) => logError('Undo failed.', error));
         } else {
-          void performRedo(this);
+          void this.redo().catch((error) => logError('Redo failed.', error));
         }
         return;
       case 'retranslate':
@@ -1045,22 +1159,29 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   private async revert(): Promise<void> {
+    if (this.unsupportedVersion) {
+      this.toastToAll('warning', 'This document uses a newer format and cannot be modified.');
+      return;
+    }
     if (!this.lastValidText) {
       this.toastToAll('warning', 'There is no last valid state to restore.');
       return;
     }
-    await this.persistence.forceApply(this.lastValidText);
-    if (this.document.getText() !== this.lastValidText) {
+    const target = this.lastValidText;
+    await this.persistence.forceApply(target);
+    if (this.document.getText() !== this.adaptedText(target)) {
       this.toastToAll('error', 'Could not restore the last valid state.');
       return;
     }
     try {
-      this.model = parseText(this.lastValidText);
+      this.model = parseText(target);
       this.invalid = false;
       this.readOnly = false;
       this.readOnlyReason = undefined;
       this.persistence.setSuspended(false);
       this.docRevision += 1;
+      this.history.reset();
+      this.rejectedWriteMessage = undefined;
       this.rebuildStatuses();
       logInfo(`Reverted ${this.uri.fsPath} to its last valid state.`);
       for (const view of this.views.values()) {
@@ -1089,13 +1210,44 @@ export class DocumentSession implements vscode.Disposable {
     }
     const text = event.document.getText();
     if (this.persistence.isOwnChange(text)) {
-      if (text.trim().length > 0) {
-        this.lastValidText = text;
-      }
+      this.rememberValidText(text);
       this.broadcastStatuses();
       return;
     }
+    if (this.persistence.isApplying) {
+      this.deferredExternalText = text;
+      return;
+    }
     this.adoptExternalText(text);
+  }
+
+  /** Reconciles a genuine external edit that arrived while a write was running. */
+  private drainDeferredExternalText(): void {
+    if (this.disposed || this.deferredExternalText === undefined) {
+      return;
+    }
+    this.deferredExternalText = undefined;
+    const text = this.document.getText();
+    if (this.persistence.isOwnChange(text)) {
+      return;
+    }
+    this.adoptExternalText(text);
+  }
+
+  private rememberValidText(text: string): void {
+    if (text.trim().length === 0) {
+      return;
+    }
+    const validation = validateDocumentText(text);
+    if (!validation.ok) {
+      logError(`A persisted bilingual document failed validation: ${validation.error}`);
+      this.setInvalid(
+        'The last write produced an invalid document. Undo it or revert to the last valid state.',
+        !!this.lastValidText,
+      );
+      return;
+    }
+    this.lastValidText = text;
   }
 
   private adoptExternalText(text: string): void {
@@ -1105,12 +1257,14 @@ export class DocumentSession implements vscode.Disposable {
     }
     try {
       const next = migrate(JSON.parse(text));
-      const reason: StateReason = this.pendingExternalReason ?? 'external';
-      this.pendingExternalReason = undefined;
+      const reason: StateReason = 'external';
       this.model = next;
       this.lastValidText = text;
       this.persistence.acceptExternalText(text);
       this.persistence.setSuspended(false);
+      this.history.reset();
+      this.rejectedWriteMessage = undefined;
+      this.unsupportedVersion = false;
       const wasInvalid = this.invalid;
       this.invalid = false;
       this.readOnly = false;
@@ -1124,15 +1278,18 @@ export class DocumentSession implements vscode.Disposable {
       if (wasInvalid) {
         this.toastToAll('info', 'The document is valid again.');
       }
-      logInfo(`Adopted external update for ${this.uri.fsPath} (${reason}).`);
-      if (reason === 'undo' && this.settings.translation.retranslateAfterUndo) {
-        this.retranslateOutdated();
-      }
+      logInfo(`Adopted external update for ${this.uri.fsPath}.`);
     } catch (error) {
       if (error instanceof UnsupportedVersionError) {
+        this.unsupportedVersion = true;
+        this.setInvalid(error.message, false);
+      } else if (error instanceof SyntaxError) {
+        this.setInvalid(
+          'The document is not valid JSON. Undo the last write or revert to the last valid state.',
+          !!this.lastValidText,
+        );
+      } else if (error instanceof InvalidDocumentError) {
         this.setInvalid(error.message, !!this.lastValidText);
-      } else if (error instanceof InvalidDocumentError || error instanceof SyntaxError) {
-        this.setInvalid('The document contains invalid JSON.', !!this.lastValidText);
       } else {
         this.setInvalid(error instanceof Error ? error.message : 'Invalid document.', !!this.lastValidText);
       }
@@ -1151,6 +1308,7 @@ export class DocumentSession implements vscode.Disposable {
         invalid: true,
         message,
         canRevert,
+        canUndo: this.history.canUndo && !this.unsupportedVersion,
       });
     }
   }
@@ -1168,6 +1326,7 @@ export class DocumentSession implements vscode.Disposable {
       readOnly: this.readOnly,
       ...(this.readOnlyReason ? { readOnlyReason: this.readOnlyReason } : {}),
       canRevert: !!this.lastValidText,
+      canUndo: this.history.canUndo,
       provider: this.providerState,
       settings: this.settingsView,
       queue: this.queueState(),
@@ -1193,6 +1352,7 @@ export class DocumentSession implements vscode.Disposable {
       readOnly: this.readOnly,
       ...(this.readOnlyReason ? { readOnlyReason: this.readOnlyReason } : {}),
       canRevert: !!this.lastValidText,
+      canUndo: this.history.canUndo,
       provider: this.providerState,
       settings: this.settingsView,
       queue: this.queueState(),

@@ -119,6 +119,7 @@ function initMessage(): InitMessage {
     invalid: false,
     readOnly: false,
     canRevert: false,
+    canUndo: false,
     provider: { configured: true, kind: 'mock', paused: false, hasApiKey: false },
     settings: {
       provider: {

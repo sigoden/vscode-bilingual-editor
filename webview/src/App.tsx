@@ -99,6 +99,7 @@ export function App() {
   const invalid = useDocumentStore((state) => state.invalid);
   const readOnlyReason = useDocumentStore((state) => state.readOnlyReason);
   const canRevert = useDocumentStore((state) => state.canRevert);
+  const canUndo = useDocumentStore((state) => state.canUndo);
   const toast = useDocumentStore((state) => state.toast);
   const setToast = useDocumentStore((state) => state.setToast);
 
@@ -194,6 +195,15 @@ export function App() {
             kind="error"
             message={readOnlyReason ?? 'The document is invalid and was opened read-only.'}
             actions={[
+              ...(canUndo
+                ? [
+                    {
+                      label: 'Undo last write',
+                      onClick: () => postMessage({ type: 'command', command: 'undo' }),
+                      primary: true,
+                    },
+                  ]
+                : []),
               ...(canRevert
                 ? [{ label: 'Revert to last valid state', onClick: () => postMessage({ type: 'revert' }) }]
                 : []),

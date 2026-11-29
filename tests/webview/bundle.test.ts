@@ -84,6 +84,7 @@ function initMessage(): InitMessage {
     invalid: false,
     readOnly: false,
     canRevert: false,
+    canUndo: false,
     provider: { configured: false, kind: 'openai-compatible', paused: false, hasApiKey: false },
     settings: {
       provider: {

@@ -116,9 +116,11 @@ The document has no title field. The toolbar and the translation context use the
 
 ## Undo and persistence
 
-The custom editor edits the underlying `TextDocument`, so save, Save As, autosave, hot exit and backups use native VS Code behavior. Persistence writes a minimal replacement after a 300 ms debounce and flushes before save, undo, redo and export.
+The custom editor edits the underlying `TextDocument`, so save, Save As, autosave, hot exit and backups use native VS Code behavior. Persistence writes the smallest replacement after a 300 ms debounce and flushes before save, export, undo and redo. Edits are planned against the actual `TextDocument` text, and the model text is adapted to the document's end-of-line sequence, so CRLF files keep their line endings and are never patched with LF offsets.
 
-Undo and redo are global, not per pane. A translation result is its own undo step: the first undo removes the AI text, the second removes the input that produced it. This is a consequence of using the native document history and is documented rather than hidden.
+Undo and redo are managed by the extension instead of the focused text editor, so they work while the webview has focus and apply to both panes. Every step stores a complete validated document, so undo restores block ids, revisions, content and translation links together. Undo granularity follows persisted writes: a translation result is its own step, and the last 100 states are kept. Undo also stays available while a document is invalid, where it restores the state before the failed write. Opening the file as text uses the native text editor history, which is separate from the extension history.
+
+Every write is validated before it is applied. If a change would serialize into an invalid document, it is not written, the extension reports an error, and the change can be undone.
 
 ## Markdown import and export
 
@@ -140,8 +142,8 @@ Round-trip guarantees:
 - Image assets are not copied; the image itself is read-only and the `alt` text is translatable. The `title` attribute is preserved but not queued for translation in v1.
 - Inline math, footnotes and inline HTML are not modeled. Block-level unknown constructs are preserved as read-only raw blocks.
 - RTL languages render with correct `lang` and `dir` attributes; full bidi editing polish is out of scope for v1.
-- A file edited externally into invalid JSON keeps the last valid in-memory model and becomes read-only until it is fixed or reverted.
-- Undo granularity is the persistence debounce, not a single keystroke.
+- A file edited externally into invalid JSON keeps the last valid in-memory model and becomes read-only until it is fixed, undone or reverted.
+- Undo granularity is the persistence debounce, not a single keystroke, and history is kept per open editor session.
 - Drag handles for block reordering are not exposed in the v1 UI. The edit protocol and host patch layer already support `move` operations and are covered by tests.
 
 ## Development

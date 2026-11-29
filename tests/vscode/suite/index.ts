@@ -80,6 +80,18 @@ export async function run(): Promise<void> {
   const onDisk = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
   assert.ok(onDisk.includes('Hello after an external edit.'));
 
+  // The persistence layer relies on these TextDocument semantics: getText()
+  // keeps CRLF and applyEdit normalizes inserted LF to the document EOL.
+  const crlfUri = vscode.Uri.joinPath(folder, 'crlf.txt');
+  await vscode.workspace.fs.writeFile(crlfUri, new TextEncoder().encode('one\r\ntwo\r\n'));
+  const crlfDocument = await vscode.workspace.openTextDocument(crlfUri);
+  assert.strictEqual(crlfDocument.eol, vscode.EndOfLine.CRLF);
+  assert.ok(crlfDocument.getText().includes('\r\n'), 'getText should keep CRLF');
+  const crlfEdit = new vscode.WorkspaceEdit();
+  crlfEdit.insert(crlfUri, new vscode.Position(0, 0), 'line\nbreak\n');
+  assert.ok(await vscode.workspace.applyEdit(crlfEdit), 'CRLF edit should apply');
+  assert.strictEqual(crlfDocument.getText(), 'line\r\nbreak\r\none\r\ntwo\r\n');
+
   await vscode.commands.executeCommand('bilingualEditor.showLogs');
   await vscode.commands.executeCommand('bilingualEditor.resumeTranslation');
 }

@@ -1,6 +1,6 @@
 import type { BilingualDocument } from './model';
 import { createBlockId, ensureUniqueIds } from './ids';
-import { normalizeUnknownBlocks, parseDocument } from './schema';
+import { normalizeUnknownBlocks, parseDocument, safeParseDocument } from './schema';
 import { checkInvariants } from './invariants';
 import { serializeDocument } from './serialize';
 
@@ -80,6 +80,30 @@ export function parseText(text: string): BilingualDocument {
     throw new InvalidDocumentError(error instanceof Error ? error.message : 'Invalid JSON.');
   }
   return migrate(raw);
+}
+
+export type DocumentValidation = { ok: true } | { ok: false; error: string };
+
+/**
+ * Checks that text can be written as a bilingual document without repairing
+ * or normalizing it. Unlike `migrate`, this never adds or rewrites blocks.
+ */
+export function validateDocumentText(text: string): DocumentValidation {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Invalid JSON.' };
+  }
+  const parsed = safeParseDocument(raw);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error };
+  }
+  const issues = checkInvariants(parsed.data);
+  if (issues.length > 0) {
+    return { ok: false, error: issues.map((issue) => issue.message).join('; ') };
+  }
+  return { ok: true };
 }
 
 export function createEmptyDocument(

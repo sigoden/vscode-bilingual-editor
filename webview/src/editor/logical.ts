@@ -203,6 +203,13 @@ export function logicalFromPm(node: PMNode): LogicalNode | null {
       const imageAttrs: Record<string, unknown> = { ...attrs };
       delete imageAttrs.alt;
       delete imageAttrs.title;
+      // HTML attributes arrive as strings; the document format keeps numbers.
+      if (typeof imageAttrs.width !== 'number') {
+        delete imageAttrs.width;
+      }
+      if (typeof imageAttrs.height !== 'number') {
+        delete imageAttrs.height;
+      }
       return {
         id,
         type: 'image',
