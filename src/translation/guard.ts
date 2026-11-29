@@ -44,6 +44,15 @@ export function checkGuard(input: GuardInput): GuardFailure | null {
   if (nodes.length !== input.prepared.unit.blockIds.length) {
     return 'unit-missing';
   }
+  if (input.prepared.unit.kind === 'image-alt' && nodes.some((node) => node.type !== 'image')) {
+    return 'unit-missing';
+  }
+  if (input.prepared.unit.kind === 'table' && nodes.some((node) => node.type !== 'tableCell')) {
+    return 'unit-missing';
+  }
+  if (input.prepared.unit.kind === 'leaf' && nodes.some((node) => !isLeafBlock(node) || node.type === 'tableCell')) {
+    return 'unit-missing';
+  }
 
   const sourceRevisions: number[] = [];
   const targetRevisions: number[] = [];

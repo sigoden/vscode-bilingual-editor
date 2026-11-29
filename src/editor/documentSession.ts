@@ -6,7 +6,6 @@ import type {
   BilingualDocument,
   ImageBlock,
   LangCode,
-  LeafBlock,
   TranslationErrorCode,
 } from '../document/model';
 import { inlineToPlainText, isLeafBlock, otherLang } from '../document/model';
@@ -21,7 +20,6 @@ import { createTranslator, isProviderConfigured } from '../translation/factory';
 import type { Translator } from '../translation/translator';
 import { TranslationQueue, type QueueStatus } from '../translation/queue';
 import type { TranslationError } from '../translation/errors';
-import { ERROR_MESSAGES } from '../translation/errors';
 import {
   applyValidatedTranslation,
   checkGuard,
@@ -34,7 +32,6 @@ import {
   isTooLarge,
   sha256,
   unitSourceText,
-  type UnitSnapshot,
 } from '../translation/units';
 import type { TranslationResult } from '../translation/translator';
 import type { PreparedRequest } from '../translation/translator';
@@ -96,10 +93,10 @@ export class DocumentSession implements vscode.Disposable {
   private queue: TranslationQueue | null = null;
   private nextViewId = 1;
   private disposed = false;
-  private unsupportedVersion = false;
   private lastValidText: string | undefined;
   private focusedUnitId: string | undefined;
   private pendingExternalReason: Extract<StateReason, 'undo' | 'redo'> | undefined;
+  private warnedNotConfigured = false;
 
   private constructor(
     context: vscode.ExtensionContext,
@@ -119,7 +116,6 @@ export class DocumentSession implements vscode.Disposable {
     if (text.trim().length === 0) {
       const title = path.basename(document.uri.fsPath).replace(/\.bilingual\.json$/i, '');
       this.model = emptyStartDocument('en', 'zh-CN', title || 'Untitled');
-      this.unsupportedVersion = false;
     } else {
       try {
         this.model = migrate(JSON.parse(text));
@@ -129,7 +125,6 @@ export class DocumentSession implements vscode.Disposable {
         this.invalid = true;
         this.readOnly = true;
         if (error instanceof UnsupportedVersionError) {
-          this.unsupportedVersion = true;
           this.readOnlyReason =
             'This document uses a newer format than this extension supports. It was opened read-only.';
           this.invalid = true;
@@ -141,6 +136,9 @@ export class DocumentSession implements vscode.Disposable {
     }
 
     this.persistence = new Persistence(document, () => serializeDocument(this.model));
+    if (this.invalid) {
+      this.persistence.setSuspended(true);
+    }
     this.disposables.push(
       vscode.workspace.onDidChangeTextDocument((event) => this.onDocumentChanged(event)),
       vscode.workspace.onDidSaveTextDocument((saved) => {
@@ -215,6 +213,9 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   async flush(): Promise<void> {
+    if (this.invalid || this.readOnly) {
+      return;
+    }
     await this.persistence.flush();
   }
 
@@ -245,6 +246,8 @@ export class DocumentSession implements vscode.Disposable {
   async reloadSettings(): Promise<void> {
     this.settings = readSettings();
     this.apiKey = await getApiKey(this.context.secrets);
+    this.invalidRetries.clear();
+    this.warnedNotConfigured = false;
     this.rebuildQueue();
     this.rebuildStatuses();
     this.broadcastConfig();
@@ -296,10 +299,16 @@ export class DocumentSession implements vscode.Disposable {
       case 'openAsText':
         void vscode.commands.executeCommand('vscode.openWith', this.uri, 'default');
         return;
-      case 'focusBlock':
-        this.focusedUnitId = message.unitId;
-        this.queue?.setPriority(message.unitId, message.targetLang, 10);
+      case 'focusBlock': {
+        const resolved = findUnit(this.model, message.unitId)
+          ? message.unitId
+          : this.findTableIdForCell(message.unitId);
+        if (resolved) {
+          this.focusedUnitId = resolved;
+          this.queue?.setPriority(resolved, message.targetLang, 10);
+        }
         return;
+      }
       case 'copySource':
         void this.copySource(webview, message.unitId, message.lang);
         return;
@@ -313,6 +322,7 @@ export class DocumentSession implements vscode.Disposable {
   private rebuildQueue(): void {
     this.queue?.dispose();
     this.runtime.clear();
+    this.latestTask.clear();
     this.translator = createTranslator(this.settings.provider, this.apiKey);
     if (!this.translator) {
       this.queue = null;
@@ -611,7 +621,7 @@ export class DocumentSession implements vscode.Disposable {
     );
     this.broadcastStatuses();
 
-    if (this.settings.translation.autoTranslate && this.translator) {
+    if (this.settings.translation.autoTranslate) {
       for (const change of result.contentChanges) {
         this.enqueueForContentChange(change);
       }
@@ -658,7 +668,7 @@ export class DocumentSession implements vscode.Disposable {
       }
       if (node.type === 'image') {
         const target = node.alt[targetLang];
-        if (target && target.derivedFrom === null && target.origin === 'user' && target.text.trim().length > 0) {
+        if (target && target.text.trim().length > 0 && target.derivedFrom === null) {
           return false;
         }
       } else if (isLeafBlock(node)) {
@@ -676,7 +686,14 @@ export class DocumentSession implements vscode.Disposable {
     force: boolean,
     correction?: string,
   ): void {
-    if (!this.translator || !this.queue || this.readOnly || this.invalid) {
+    if (!this.translator || !this.queue) {
+      if (!this.warnedNotConfigured && !this.readOnly && !this.invalid) {
+        this.warnedNotConfigured = true;
+        this.toastToAll('warning', 'Translation is not configured. Open Settings to choose a provider.');
+      }
+      return;
+    }
+    if (this.readOnly || this.invalid) {
       return;
     }
     const unit = findUnit(this.model, unitId);
@@ -818,19 +835,103 @@ export class DocumentSession implements vscode.Disposable {
     }
   }
 
+  private unitNeedsTranslation(unitId: string, sourceLang: LangCode, targetLang: LangCode): boolean {
+    const unit = findUnit(this.model, unitId);
+    if (!unit) {
+      return false;
+    }
+    let needs = false;
+    for (const blockId of unit.blockIds) {
+      const node = this.findBlock(blockId);
+      if (!node) {
+        return false;
+      }
+      if (node.type === 'image') {
+        const source = node.alt[sourceLang];
+        const target = node.alt[targetLang];
+        if (!target || target.text.trim().length === 0) {
+          needs = true;
+        } else if (
+          target.derivedFrom?.lang !== sourceLang ||
+          target.derivedFrom.revision !== (source?.revision ?? 0)
+        ) {
+          if (target.origin === 'user' && target.derivedFrom === null) {
+            continue;
+          }
+          needs = true;
+        }
+        continue;
+      }
+      if (!isLeafBlock(node)) {
+        continue;
+      }
+      const source = node.langs[sourceLang];
+      const target = node.langs[targetLang];
+      if (!target || target.content.length === 0 || inlineToPlainText(target.content).trim().length === 0) {
+        needs = true;
+      } else if (
+        target.derivedFrom?.lang !== sourceLang ||
+        target.derivedFrom.revision !== (source?.revision ?? 0)
+      ) {
+        if (target.origin === 'user' && target.derivedFrom === null) {
+          continue;
+        }
+        needs = true;
+      }
+    }
+    return needs;
+  }
+
+  /** Retranslates only units that are empty or stale for the current pair. */
+  private retranslateOutdated(): void {
+    if (this.readOnly || this.invalid) {
+      return;
+    }
+    const primary = this.model.meta.primaryLang;
+    const secondary = this.model.meta.secondaryLang;
+    for (const unit of collectUnits(this.model)) {
+      const primarySource = unitSourceText(this.model, unit, primary);
+      const secondarySource = unitSourceText(this.model, unit, secondary);
+      if (primarySource && primarySource.trim()) {
+        if (this.unitNeedsTranslation(unit.id, primary, secondary) && this.unitAutoWritable(unit.id, secondary)) {
+          this.enqueueTranslation(unit.id, primary, false);
+        }
+      } else if (secondarySource && secondarySource.trim()) {
+        if (this.unitNeedsTranslation(unit.id, secondary, primary) && this.unitAutoWritable(unit.id, primary)) {
+          this.enqueueTranslation(unit.id, secondary, false);
+        }
+      }
+    }
+  }
+
   private async setLanguages(primaryLang?: LangCode, secondaryLang?: LangCode): Promise<void> {
     if (this.readOnly || this.invalid) {
       return;
     }
     const nextPrimary = primaryLang?.trim() || this.model.meta.primaryLang;
     const nextSecondary = secondaryLang?.trim() || this.model.meta.secondaryLang;
+    const validTag = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/;
+    if (!validTag.test(nextPrimary) || !validTag.test(nextSecondary)) {
+      this.toastToAll('warning', 'Use BCP-47 language codes such as en, zh-CN or ja.');
+      for (const view of this.views.values()) {
+        this.post(view.webview, this.stateMessage('language'));
+      }
+      return;
+    }
     if (nextPrimary === nextSecondary) {
       this.toastToAll('warning', 'The two panes must use different languages.');
+      for (const view of this.views.values()) {
+        this.post(view.webview, this.stateMessage('language'));
+      }
       return;
     }
     if (nextPrimary === this.model.meta.primaryLang && nextSecondary === this.model.meta.secondaryLang) {
       return;
     }
+    this.queue?.cancelAll();
+    this.runtime.clear();
+    this.latestTask.clear();
+    this.invalidRetries.clear();
     this.model.meta.primaryLang = nextPrimary;
     this.model.meta.secondaryLang = nextSecondary;
     this.model.meta.updatedAt = new Date().toISOString();
@@ -840,7 +941,7 @@ export class DocumentSession implements vscode.Disposable {
     for (const view of this.views.values()) {
       this.post(view.webview, this.stateMessage('language'));
     }
-    this.retranslateAll();
+    this.retranslateOutdated();
   }
 
   private async saveSettings(
@@ -935,6 +1036,7 @@ export class DocumentSession implements vscode.Disposable {
       this.invalid = false;
       this.readOnly = false;
       this.readOnlyReason = undefined;
+      this.persistence.setSuspended(false);
       this.docRevision += 1;
       this.rebuildStatuses();
       for (const view of this.views.values()) {
@@ -963,6 +1065,9 @@ export class DocumentSession implements vscode.Disposable {
     }
     const text = event.document.getText();
     if (this.persistence.isOwnChange(text)) {
+      if (text.trim().length > 0) {
+        this.lastValidText = text;
+      }
       this.broadcastStatuses();
       return;
     }
@@ -981,11 +1086,11 @@ export class DocumentSession implements vscode.Disposable {
       this.model = next;
       this.lastValidText = text;
       this.persistence.acceptExternalText(text);
+      this.persistence.setSuspended(false);
       const wasInvalid = this.invalid;
       this.invalid = false;
       this.readOnly = false;
       this.readOnlyReason = undefined;
-      this.unsupportedVersion = false;
       this.docRevision += 1;
       this.rebuildStatuses();
       for (const view of this.views.values()) {
@@ -996,11 +1101,11 @@ export class DocumentSession implements vscode.Disposable {
         this.toastToAll('info', 'The document is valid again.');
       }
       if (reason === 'undo' && this.settings.translation.retranslateAfterUndo) {
-        this.retranslateAll();
+        this.retranslateOutdated();
       }
     } catch (error) {
       if (error instanceof UnsupportedVersionError) {
-        this.setInvalid(error.message, false);
+        this.setInvalid(error.message, !!this.lastValidText);
       } else if (error instanceof InvalidDocumentError || error instanceof SyntaxError) {
         this.setInvalid('The document contains invalid JSON.', !!this.lastValidText);
       } else {
@@ -1013,6 +1118,7 @@ export class DocumentSession implements vscode.Disposable {
     this.invalid = true;
     this.readOnly = true;
     this.readOnlyReason = message;
+    this.persistence.setSuspended(true);
     for (const view of this.views.values()) {
       this.post(view.webview, {
         type: 'invalid',
@@ -1138,7 +1244,11 @@ export class DocumentSession implements vscode.Disposable {
     this.disposed = true;
     this.queue?.dispose();
     const persistence = this.persistence;
-    void persistence.flush().finally(() => persistence.dispose());
+    if (this.invalid || this.readOnly) {
+      persistence.dispose();
+    } else {
+      void persistence.flush().finally(() => persistence.dispose());
+    }
     for (const disposable of this.disposables) {
       disposable.dispose();
     }

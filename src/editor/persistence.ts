@@ -14,6 +14,7 @@ export class Persistence {
   private applying = false;
   private pendingApply = false;
   private inFlight: Promise<void> | null = null;
+  private suspended = false;
 
   constructor(
     private readonly document: vscode.TextDocument,
@@ -33,15 +34,29 @@ export class Persistence {
     }
   }
 
+  /** Stops all writes, for example while an external edit is invalid JSON. */
+  setSuspended(suspended: boolean): void {
+    this.suspended = suspended;
+    if (suspended) {
+      this.debouncer.cancel();
+    }
+  }
+
   isOwnChange(text: string): boolean {
     return text === this.lastApplied || (this.applying && this.applyingText === text);
   }
 
   schedule(): void {
+    if (this.suspended) {
+      return;
+    }
     this.debouncer.schedule();
   }
 
   async flush(): Promise<void> {
+    if (this.suspended) {
+      return;
+    }
     if (this.inFlight) {
       await this.inFlight;
     }
@@ -50,6 +65,9 @@ export class Persistence {
   }
 
   private async applyCurrent(): Promise<void> {
+    if (this.suspended) {
+      return;
+    }
     if (this.applying) {
       this.pendingApply = true;
       return;

@@ -44,6 +44,7 @@ export function Toolbar({ doc, provider, dirty, onSetLanguages, onRetranslateAll
         <LanguageSelect
           label="Primary"
           value={doc.meta.primaryLang}
+          otherValue={doc.meta.secondaryLang}
           onChange={(value) => onSetLanguages(value, undefined)}
         />
         <span className="direction" aria-label="translation direction">
@@ -52,6 +53,7 @@ export function Toolbar({ doc, provider, dirty, onSetLanguages, onRetranslateAll
         <LanguageSelect
           label="Secondary"
           value={doc.meta.secondaryLang}
+          otherValue={doc.meta.primaryLang}
           onChange={(value) => onSetLanguages(undefined, value)}
         />
       </div>

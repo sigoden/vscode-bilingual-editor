@@ -17,6 +17,7 @@ interface UiState {
   settingsOpen: boolean;
   confirm: ConfirmRequest | null;
   hoveredBlockId: string | null;
+  activeBlockId: string | null;
   selectedBlock: { blockId: string; lang: string } | null;
   scrollRequest: ScrollRequest | null;
   dismissedBanners: Record<string, boolean>;
@@ -25,6 +26,7 @@ interface UiState {
   requestConfirm: (request: Omit<ConfirmRequest, 'resolve'>) => Promise<boolean>;
   resolveConfirm: (value: boolean) => void;
   setHoveredBlock: (blockId: string | null) => void;
+  setActiveBlock: (blockId: string | null) => void;
   setSelectedBlock: (block: { blockId: string; lang: string } | null) => void;
   requestScroll: (blockId: string, fromLang: string) => void;
   dismissBanner: (id: string) => void;
@@ -34,6 +36,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   settingsOpen: false,
   confirm: null,
   hoveredBlockId: null,
+  activeBlockId: null,
   selectedBlock: null,
   scrollRequest: null,
   dismissedBanners: {},
@@ -51,6 +54,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     }
   },
   setHoveredBlock: (blockId) => set({ hoveredBlockId: blockId }),
+  setActiveBlock: (blockId) => set({ activeBlockId: blockId }),
   setSelectedBlock: (block) => set({ selectedBlock: block }),
   requestScroll: (blockId, fromLang) =>
     set((state) => ({

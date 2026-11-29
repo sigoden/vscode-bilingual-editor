@@ -116,14 +116,32 @@ export function logicalInlineFromPm(nodes: PMNode[] | undefined): InlineNode[] {
   return result;
 }
 
-function cellContent(node: PMNode): InlineNode[] {
+function nodeInline(node: PMNode): InlineNode[] {
+  if (node.type === 'paragraph' || node.type === 'heading') {
+    return logicalInlineFromPm(node.content);
+  }
   const result: InlineNode[] = [];
   for (const child of node.content ?? []) {
-    if (child.type === 'paragraph' || child.type === 'heading') {
+    const part = nodeInline(child);
+    if (part.length > 0) {
       if (result.length > 0) {
         result.push({ type: 'hardBreak' });
       }
-      result.push(...logicalInlineFromPm(child.content));
+      result.push(...part);
+    }
+  }
+  return result;
+}
+
+function cellContent(node: PMNode): InlineNode[] {
+  const result: InlineNode[] = [];
+  for (const child of node.content ?? []) {
+    const part = nodeInline(child);
+    if (part.length > 0) {
+      if (result.length > 0) {
+        result.push({ type: 'hardBreak' });
+      }
+      result.push(...part);
     }
   }
   return result;

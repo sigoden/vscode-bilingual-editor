@@ -1,4 +1,5 @@
-import { mergeAttributes, Node } from '@tiptap/core';
+import { Extension, mergeAttributes, Node } from '@tiptap/core';
+import { liftListItem, sinkListItem } from '@tiptap/pm/schema-list';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
@@ -78,6 +79,28 @@ export const RawBlock = Node.create({
   },
 });
 
+const ListIndent = Extension.create({
+  name: 'listIndent',
+  addKeyboardShortcuts() {
+    return {
+      Tab: () => {
+        const listItem = this.editor.schema.nodes.listItem;
+        if (!listItem || !this.editor.isActive('listItem') || !this.editor.can().sinkListItem(listItem)) {
+          return false;
+        }
+        return sinkListItem(listItem)(this.editor.state, this.editor.view.dispatch);
+      },
+      'Shift-Tab': () => {
+        const listItem = this.editor.schema.nodes.listItem;
+        if (!listItem || !this.editor.isActive('listItem') || !this.editor.can().liftListItem(listItem)) {
+          return false;
+        }
+        return liftListItem(listItem)(this.editor.state, this.editor.view.dispatch);
+      },
+    };
+  },
+});
+
 export function createExtensions() {
   return [
     StarterKit.configure({
@@ -105,6 +128,7 @@ export function createExtensions() {
     TableHeader,
     TableCell,
     RawBlock,
+    ListIndent,
     BlockId,
   ];
 }

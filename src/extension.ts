@@ -212,7 +212,7 @@ async function saveDialog(
 ): Promise<vscode.Uri | undefined> {
   let folder = vscode.workspace.workspaceFolders?.[0]?.uri;
   if (relativeTo) {
-    folder = vscode.Uri.joinPath(relativeTo, '..');
+    folder = vscode.Uri.file(path.dirname(relativeTo.fsPath));
   }
   return vscode.window.showSaveDialog({
     ...(folder ? { defaultUri: vscode.Uri.joinPath(folder, defaultName) } : {}),

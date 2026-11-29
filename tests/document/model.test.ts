@@ -77,6 +77,11 @@ describe('migration', () => {
     }
   });
 
+  it('rejects documents whose two languages are the same', () => {
+    const doc = createStarterDocument('en', 'en');
+    expect(() => migrate(doc)).toThrow(/must differ/i);
+  });
+
   it('adds a starter paragraph to otherwise empty documents', () => {
     const doc = createStarterDocument('en', 'zh-CN');
     const parsed = migrate({ ...doc, blocks: [] });

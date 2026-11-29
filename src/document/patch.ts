@@ -249,7 +249,7 @@ function applyContent(
       return false;
     }
     if (JSON.stringify(existing.content) === JSON.stringify(op.content)) {
-      return false;
+      return true;
     }
   } else if (op.baseRevision !== 0) {
     result.rejected.push({ op, reason: 'missing-slot' });
@@ -334,7 +334,11 @@ export function applyEditBatch(
   return result;
 }
 
-/** Returns whether a target slot may be overwritten by automatic translation. */
+/**
+ * Automatic translation may fill an empty target or refresh a target that was
+ * already derived from the other side. A manual or imported translation is
+ * left alone until the user explicitly retranslates it.
+ */
 export function canAutoTranslate(leaf: BlockNode, targetLang: LangCode): boolean {
   if (!isLeafBlock(leaf)) {
     return false;
@@ -343,10 +347,10 @@ export function canAutoTranslate(leaf: BlockNode, targetLang: LangCode): boolean
   if (!target) {
     return true;
   }
-  if (target.derivedFrom !== null) {
+  if (isEmptyContent(target.content)) {
     return true;
   }
-  return target.origin !== 'user' || isEmptyContent(target.content);
+  return target.derivedFrom !== null;
 }
 
 export function blockLanguageContent(leaf: BlockNode, lang: LangCode): InlineNode[] {

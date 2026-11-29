@@ -132,6 +132,13 @@
   border-radius: 2px;
 }
 
+.bilingual-prose .block-active {
+  box-shadow: inset 2px 0 0 var(--vscode-focusBorder);
+  padding-left: 4px;
+  margin-left: -4px;
+  border-radius: 2px;
+}
+
 .block-badges {
   position: absolute;
   top: 0;

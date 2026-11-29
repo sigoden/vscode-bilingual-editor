@@ -10,33 +10,22 @@ import { Banner } from './components/Banner';
 import { SettingsPanel } from './components/SettingsPanel';
 import { ConfirmDialog } from './components/ConfirmDialog';
 
-function countUnits(doc: BilingualDocument): number {
-  let count = 0;
-  const visit = (nodes: BilingualDocument['blocks']) => {
-    for (const node of nodes) {
-      if (node.type === 'table') {
-        count += 1;
-        continue;
-      }
-      if (node.type === 'image') {
-        count += 1;
-        continue;
-      }
-      if (node.type === 'heading' || node.type === 'paragraph') {
-        count += 1;
-        continue;
-      }
-      if ('children' in node) {
-        visit(node.children);
-      }
-    }
-  };
-  visit(doc.blocks);
-  return count;
-}
-
 function countNeedingLanguage(doc: BilingualDocument, lang: string): number {
+  const sourceLang = doc.meta.primaryLang;
   let count = 0;
+  const leafNeeds = (sourceRevision: number | undefined, target: { content?: unknown[]; text?: string; derivedFrom?: { lang: string; revision: number } | null; origin?: string } | undefined): boolean => {
+    if (!target) {
+      return true;
+    }
+    const empty = target.text !== undefined ? target.text.trim().length === 0 : (target.content ?? []).length === 0;
+    if (empty) {
+      return true;
+    }
+    if (!target.derivedFrom) {
+      return false;
+    }
+    return !(target.derivedFrom.lang === sourceLang && target.derivedFrom.revision === (sourceRevision ?? 0));
+  };
   const visit = (nodes: BilingualDocument['blocks']) => {
     for (const node of nodes) {
       if (node.type === 'table') {
@@ -44,7 +33,7 @@ function countNeedingLanguage(doc: BilingualDocument, lang: string): number {
         for (const row of node.children) {
           if ('children' in row) {
             for (const cell of row.children) {
-              if (cell.type === 'tableCell' && !(cell.langs[lang]?.content ?? []).length) {
+              if (cell.type === 'tableCell' && leafNeeds(cell.langs[sourceLang]?.revision, cell.langs[lang])) {
                 missing = true;
               }
             }
@@ -56,13 +45,13 @@ function countNeedingLanguage(doc: BilingualDocument, lang: string): number {
         continue;
       }
       if (node.type === 'image') {
-        if (!node.alt[lang]?.text) {
+        if (leafNeeds(node.alt[sourceLang]?.revision, node.alt[lang])) {
           count += 1;
         }
         continue;
       }
       if (node.type === 'heading' || node.type === 'paragraph') {
-        if (!(node.langs[lang]?.content ?? []).length) {
+        if (leafNeeds(node.langs[sourceLang]?.revision, node.langs[lang])) {
           count += 1;
         }
         continue;
@@ -150,7 +139,7 @@ export function App() {
 
   const handleSetLanguages = async (primaryLang?: string, secondaryLang?: string) => {
     if (secondaryLang && secondaryLang !== doc.meta.secondaryLang) {
-      const count = countNeedingLanguage(doc, secondaryLang) || countUnits(doc);
+      const count = countNeedingLanguage(doc, secondaryLang);
       if (count > 0) {
         const confirmed = await requestConfirm({
           title: 'Change secondary language?',
@@ -216,6 +205,13 @@ export function App() {
             message="Translation is not configured. Add a provider, model and API key to start translating."
             actions={[{ label: 'Configure', onClick: openSettings, primary: true }]}
             onDismiss={() => dismissBanner('provider')}
+          />
+        ) : null}
+        {!invalid && provider?.configured && !dismissed['privacy'] ? (
+          <Banner
+            kind="info"
+            message="Document content is sent only to your configured translation provider when a block needs translation."
+            onDismiss={() => dismissBanner('privacy')}
           />
         ) : null}
         {provider?.paused ? (

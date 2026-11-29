@@ -172,12 +172,13 @@
   },
   "scripts": {
     "build": "node esbuild.mjs",
+    "build:prod": "node esbuild.mjs --production",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.webview.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:vscode": "node ./tests/vscode/run.mjs",
-    "package": "npm run build && vsce package --no-dependencies"
+    "test:vscode": "npm run build && node ./tests/vscode/run.mjs",
+    "package": "npm run build:prod && vsce package --no-dependencies"
   },
   "dependencies": {
     "@tiptap/core": "^2.11.5",

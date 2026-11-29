@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEditBatch } from '../../src/document/patch';
+import { applyEditBatch, canAutoTranslate } from '../../src/document/patch';
 import type { EditOp } from '../../src/document/patch';
 import { documentWith, paragraph, slot, text } from '../factories';
 import type { LeafBlock } from '../../src/document/model';
@@ -106,6 +106,21 @@ describe('applyEditBatch structure', () => {
     );
     expect(result.accepted).toBe(0);
     expect(result.rejected[0]?.reason).toBe('cycle');
+  });
+
+  it('only auto-writes empty or previously derived targets', () => {
+    const doc = documentWith([
+      paragraph('b_one', { en: slot('Hello'), 'zh-CN': slot('Imported') }),
+      paragraph('b_two', {
+        en: slot('Hello'),
+        'zh-CN': slot('Old', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),
+      }),
+      paragraph('b_three', { en: slot('Hello') }),
+    ]);
+    const nodes = doc.blocks as LeafBlock[];
+    expect(canAutoTranslate(nodes[0]!, 'zh-CN')).toBe(false);
+    expect(canAutoTranslate(nodes[1]!, 'zh-CN')).toBe(true);
+    expect(canAutoTranslate(nodes[2]!, 'zh-CN')).toBe(true);
   });
 
   it('retypes a paragraph to a heading without touching revisions', () => {

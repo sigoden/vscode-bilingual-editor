@@ -100,7 +100,7 @@ The API key is stored under the SecretStorage key `bilingualEditor.apiKey`. It i
 
 ## Translation behavior
 
-- A user edit of side S queues `S → other(S)` when the other side is empty or was derived from S. A side holding a manual translation is not overwritten automatically; use **Retranslate block** to force it.
+- A user edit of side S queues `S → other(S)` when the other side is empty or was derived from S. A side holding a manual or imported translation is not overwritten automatically; use **Retranslate block** or **Retranslate Document** to force it.
 - Inline Markdown is translated as a unit. Links, inline code spans, images and hard breaks must keep their shape; the guard rejects output that changes them.
 - Tables are translated as one unit. Row and column counts must match, and each cell is validated independently.
 - Every result is checked against the session life, unit shape, source revision, source hash, target revision and the latest task for that unit. A failed check drops the result without touching the document.
@@ -136,6 +136,7 @@ Round-trip guarantees:
 - RTL languages render with correct `lang` and `dir` attributes; full bidi editing polish is out of scope for v1.
 - A file edited externally into invalid JSON keeps the last valid in-memory model and becomes read-only until it is fixed or reverted.
 - Undo granularity is the persistence debounce, not a single keystroke.
+- Drag handles for block reordering are not exposed in the v1 UI. The edit protocol and host patch layer already support `move` operations and are covered by tests.
 
 ## Development
 
@@ -154,7 +155,9 @@ Run the VS Code integration suite with:
 npm run test:vscode
 ```
 
-The unit suite covers the document model, patching, status derivation, serialization, migration, inline Markdown, Markdown import/export, units, guard, queue and providers. Integration tests cover extension activation, command registration, opening the custom editor, and external edits to the underlying document.
+The unit suite covers the document model, patching, status derivation, serialization, migration, inline Markdown, Markdown import/export, units, guard, queue and providers. A jsdom smoke test mounts the React webview, renders headings, tables, code, images and raw blocks, and applies a remote translation patch. Integration tests cover extension activation, command registration, opening the custom editor, and external edits to the underlying document.
+
+Manual checks that are hard to automate: IME input (Chinese/Japanese) during an in-flight translation, autosave, Save As, RTL rendering, a 500-block document, the rate-limit banner, a missing API key, an offline provider, and `git checkout` of the open file.
 
 ### Project layout
 

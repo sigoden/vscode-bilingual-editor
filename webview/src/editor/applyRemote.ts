@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNodeModel } from '@tiptap/pm/model';
 import type { BlockNode, LangCode } from '../../../src/document/model';
+
 import { blocksToLogical, logicalToPm } from './logical';
 import type { PMNode } from './schema';
 
@@ -70,7 +71,12 @@ export function captureSelection(editor: Editor): SelectionAnchor | null {
     const node = resolved.node(depth);
     const blockId = node.attrs.blockId;
     if (typeof blockId === 'string') {
-      const pos = resolved.before(depth);
+      let textDepth = depth;
+      const child = depth + 1 <= resolved.depth ? resolved.node(depth + 1) : null;
+      if (child && (child.type.name === 'paragraph' || child.type.name === 'heading')) {
+        textDepth = depth + 1;
+      }
+      const pos = resolved.before(textDepth);
       return { blockId, offset: Math.max(0, from - (pos + 1)) };
     }
   }

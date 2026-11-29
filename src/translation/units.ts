@@ -156,8 +156,11 @@ export function tableToMarkdown(model: BilingualDocument, table: BlockNode, lang
 
 export function parseTableMarkdown(markdown: string): { rows: InlineNode[][][]; columns: number } | null {
   const tree = markdownProcessor.parse(markdown) as Root;
-  const tables = tree.children.filter((child): child is Table => child.type === 'table');
-  if (tables.length !== 1) {
+  const significant = tree.children.filter(
+    (child) => !(child.type === 'paragraph' && child.children.length === 0),
+  );
+  const tables = significant.filter((child): child is Table => child.type === 'table');
+  if (tables.length !== 1 || significant.length !== 1) {
     return null;
   }
   const table = tables[0];

@@ -1,6 +1,7 @@
 import type { BilingualDocument } from './model';
 import { createBlockId, ensureUniqueIds } from './ids';
 import { normalizeUnknownBlocks, parseDocument } from './schema';
+import { checkInvariants } from './invariants';
 import { serializeDocument } from './serialize';
 
 export class UnsupportedVersionError extends Error {
@@ -51,6 +52,9 @@ export function migrate(raw: unknown): BilingualDocument {
 
   current.blocks = normalizeUnknownBlocks(current.blocks);
   const parsed = parseDocument(current);
+  if (parsed.meta.primaryLang === parsed.meta.secondaryLang) {
+    throw new InvalidDocumentError('Primary and secondary languages must differ.');
+  }
   parsed.blocks = ensureUniqueIds(parsed.blocks).blocks;
   if (parsed.blocks.length === 0) {
     parsed.blocks.push({
@@ -60,6 +64,10 @@ export function migrate(raw: unknown): BilingualDocument {
         [parsed.meta.primaryLang]: { content: [], revision: 1, origin: 'import', derivedFrom: null },
       },
     });
+  }
+  const issues = checkInvariants(parsed);
+  if (issues.length > 0) {
+    throw new InvalidDocumentError(issues.map((issue) => issue.message).join('; '));
   }
   return parsed;
 }

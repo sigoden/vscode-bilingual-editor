@@ -28,9 +28,12 @@ interface LanguageSelectProps {
   label: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  otherValue?: string;
 }
 
-export function LanguageSelect({ value, label, onChange, disabled }: LanguageSelectProps) {
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/;
+
+export function LanguageSelect({ value, label, onChange, disabled, otherValue }: LanguageSelectProps) {
   const [draft, setDraft] = useState(value);
   const listId = `languages-${label.replace(/\s+/g, '-').toLowerCase()}`;
 
@@ -40,10 +43,12 @@ export function LanguageSelect({ value, label, onChange, disabled }: LanguageSel
 
   const commit = () => {
     const next = draft.trim();
-    if (next && next !== value) {
-      onChange(next);
-    } else {
+    if (!next || next === otherValue || !LANGUAGE_TAG.test(next)) {
       setDraft(value);
+      return;
+    }
+    if (next !== value) {
+      onChange(next);
     }
   };
 

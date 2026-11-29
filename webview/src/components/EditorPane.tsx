@@ -36,6 +36,8 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
   const requestScroll = useUiStore((state) => state.requestScroll);
   const scrollRequest = useUiStore((state) => state.scrollRequest);
   const hoveredBlockId = useUiStore((state) => state.hoveredBlockId);
+  const activeBlockId = useUiStore((state) => state.activeBlockId);
+  const setActiveBlock = useUiStore((state) => state.setActiveBlock);
 
   const lastLogical = useRef<LogicalNode[]>([]);
   const revisionMap = useRef<Map<string, number>>(new Map());
@@ -103,6 +105,23 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
           dir: 'auto',
           spellcheck: 'true',
         },
+        handleKeyDown: (_view, event) => {
+          if (composing.current || !(event.ctrlKey || event.metaKey) || event.altKey) {
+            return false;
+          }
+          const key = event.key.toLowerCase();
+          if (key === 'z' && !event.shiftKey) {
+            event.preventDefault();
+            postMessage({ type: 'command', command: 'undo' });
+            return true;
+          }
+          if ((key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey)) {
+            event.preventDefault();
+            postMessage({ type: 'command', command: 'redo' });
+            return true;
+          }
+          return false;
+        },
         handleDOMEvents: {
           compositionstart: () => {
             composing.current = true;
@@ -125,6 +144,17 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
             return false;
           },
         },
+      },
+      onSelectionUpdate: ({ editor: current }) => {
+        const selection = captureSelection(current);
+        setActiveBlock(selection?.blockId ?? null);
+        if (selection?.blockId) {
+          const targetLang =
+            docRef.current.meta.primaryLang === langRef.current
+              ? docRef.current.meta.secondaryLang
+              : docRef.current.meta.primaryLang;
+          postMessage({ type: 'focusBlock', unitId: selection.blockId, targetLang });
+        }
       },
       onUpdate: ({ editor: current, transaction }) => {
         if (transaction.getMeta('bilingualRemote') || applyingRemote.current) {
@@ -290,12 +320,11 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
     const root = editor.view.dom;
     const elements = root.querySelectorAll<HTMLElement>('[data-block-id]');
     elements.forEach((element) => {
-      element.classList.toggle(
-        'block-hovered',
-        hoveredBlockId !== null && element.getAttribute('data-block-id') === hoveredBlockId,
-      );
+      const id = element.getAttribute('data-block-id');
+      element.classList.toggle('block-hovered', hoveredBlockId !== null && id === hoveredBlockId);
+      element.classList.toggle('block-active', activeBlockId !== null && id === activeBlockId);
     });
-  }, [editor, hoveredBlockId, patch.seq]);
+  }, [editor, hoveredBlockId, activeBlockId, patch.seq]);
 
   return (
     <section className={`pane pane-${side}`} aria-label={`${lang} pane`}>

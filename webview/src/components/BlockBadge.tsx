@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BlockNode, BlockStatus, BilingualDocument, TranslationErrorCode } from '../../../src/document/model';
+import { ERROR_MESSAGES } from '../../../src/translation/errors';
 import { postMessage } from '../bridge/messages';
 import { useUiStore } from '../stores/uiStore';
 
@@ -134,7 +135,7 @@ export function BlockBadge({ editor, lang, doc, statuses, errors }: BlockBadgePr
           type="button"
           className={`block-dot status-${dot.status}`}
           style={{ top: `${dot.top}px` }}
-          title={`${STATUS_LABELS[dot.status]}${dot.error ? `: ${dot.error}` : ''}`}
+          title={`${STATUS_LABELS[dot.status]}${dot.error ? `: ${ERROR_MESSAGES[dot.error]}` : ''}`}
           onMouseEnter={() => setHovered(dot.blockId)}
           onMouseLeave={() => setHovered(null)}
           onClick={(event) => {
@@ -160,13 +161,13 @@ export function BlockBadge({ editor, lang, doc, statuses, errors }: BlockBadgePr
             {revisionOf(selectedBlock, lang) !== undefined ? (
               <span>revision {revisionOf(selectedBlock, lang)}</span>
             ) : null}
-            {selected.error ? <span className="error-text">{selected.error}</span> : null}
+            {selected.error ? <span className="error-text">{ERROR_MESSAGES[selected.error]}</span> : null}
           </div>
           <div className="block-popover-actions">
             <button
               type="button"
               onClick={() => {
-                postMessage({ type: 'retranslate', unitIds: [selected.blockId] });
+                postMessage({ type: 'retranslate', unitIds: [selected.blockId], sourceLang: lang });
                 setSelected(null);
               }}
             >
