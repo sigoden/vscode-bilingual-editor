@@ -163,7 +163,10 @@ describe('webview React app', () => {
     });
 
     expect(errors).toEqual([]);
-    expect(container.textContent).toContain('smoke.bilingual.json');
+    expect(container.querySelector('.toolbar-title')).toBeNull();
+    expect(container.textContent).not.toContain('smoke.bilingual.json');
+    expect(container.textContent).not.toContain('Primary');
+    expect(container.textContent).not.toContain('Secondary');
     expect(container.textContent).toContain('Hello from the webview smoke test.');
     expect(container.textContent).toContain('Cell A');
     expect(container.textContent).toContain('const value = 42;');
@@ -230,6 +233,48 @@ describe('webview React app', () => {
     expect(errors).toEqual([]);
     expect(container.textContent).toContain('你好，来自 Webview 测试。');
     expect(container.textContent).toContain('单元格 A');
+
+    const swapButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Swap primary and secondary languages"]',
+    );
+    expect(swapButton).not.toBeNull();
+
+    await act(async () => {
+      swapButton?.click();
+    });
+    expect(posted.some((message) => (message as { type?: string }).type === 'swapLanguages')).toBe(true);
+
+    const swapped = initMessage();
+    swapped.document.meta.primaryLang = 'zh-CN';
+    swapped.document.meta.secondaryLang = 'en';
+    const smoke = swapped.document.blocks[0];
+    if (smoke && smoke.type === 'paragraph') {
+      smoke.langs['zh-CN'] = {
+        content: [{ type: 'text', text: '你好，来自 Webview 测试。' }],
+        revision: 1,
+        origin: 'ai',
+        derivedFrom: { lang: 'en', revision: 1 },
+      };
+    }
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            ...swapped,
+            type: 'state',
+            reason: 'language',
+          },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+
+    expect(errors).toEqual([]);
+    expect(container.querySelector('.pane-primary')?.textContent).toContain('你好，来自 Webview 测试。');
+    expect(container.querySelector('.pane-secondary')?.textContent).toContain(
+      'Hello from the webview smoke test.',
+    );
 
     await act(async () => {
       root?.unmount();

@@ -163,7 +163,10 @@ describe('built webview bundle', () => {
       );
 
       expect(errors).toEqual([]);
-      expect(window.document.body.textContent).toContain('bundle.bilingual.json');
+      expect(window.document.querySelector('.toolbar-title')).toBeNull();
+      expect(
+        window.document.querySelector('button[aria-label="Swap primary and secondary languages"]'),
+      ).not.toBeNull();
       expect(window.document.querySelectorAll('.pane').length).toBe(2);
       expect(
         window.document.querySelector('.bilingual-placeholder')?.getAttribute('data-placeholder'),

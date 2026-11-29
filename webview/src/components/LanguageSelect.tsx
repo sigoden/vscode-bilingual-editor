@@ -54,7 +54,6 @@ export function LanguageSelect({ value, label, onChange, disabled, otherValue }:
 
   return (
     <label className="language-select">
-      <span className="language-label">{label}</span>
       <input
         type="text"
         value={draft}

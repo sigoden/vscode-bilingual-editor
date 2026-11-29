@@ -9,6 +9,7 @@ The editor opens a `*.bilingual.json` document as two synchronized panes, one pe
 - Two synchronized panes over any BCP-47 language pair, with per-pane `lang` and `dir="auto"` rendering.
 - One authoritative JSON document with stable block ids, per-language revisions, origins and derivation links.
 - Bidirectional translation: edit either side to make it the source for the other side.
+- A swap control between the language fields exchanges the primary and secondary languages at any time without touching content, and makes the new primary the translation source.
 - Native save, dirty state, Save As, hot exit, backup and undo because the custom editor edits the underlying `TextDocument`.
 - Deterministic, diff-friendly JSON with 2-space indentation, LF line endings, sorted keys and a trailing newline.
 - Headings, paragraphs, blockquotes, nested bullet/ordered lists, code blocks, horizontal rules, GFM tables, images and raw passthrough.
@@ -101,11 +102,12 @@ The API key is stored under the SecretStorage key `bilingualEditor.apiKey`. It i
 
 `content: []` is a real empty paragraph. A missing language slot means "not translated yet". `derivedFrom` records which side and revision produced a slot. Container nodes (`blockquote`, lists, `table`, `tableRow`) store only `children`.
 
-The document has no title field. The toolbar and the translation context use the file name instead. Legacy version 1 files that still contain `meta.title` are accepted, and the field is dropped on the next save.
+The document has no title field. The translation context uses the file name instead. Legacy version 1 files that still contain `meta.title` are accepted, and the field is dropped on the next save.
 
 ## Translation behavior
 
 - A user edit of side S queues `S → other(S)` when the other side is empty or was derived from S. A side holding a manual or imported translation is not overwritten automatically; use **Retranslate block** or **Retranslate Document** to force it.
+- The swap control between the two language fields exchanges the primary and secondary languages and their panes. The new primary becomes the source: its slot stops being marked as derived, and a non-empty other side is re-linked to it, so later edits in the new primary refresh the other side automatically. The swap itself never translates, and the direction is saved in the document metadata.
 - Inline Markdown is translated as a unit. Links, inline code spans, images and hard breaks must keep their shape; the guard rejects output that changes them.
 - Tables are translated as one unit. Row and column counts must match, and each cell is validated independently. A rejected cell is reported with its row and column.
 - Length checks only reject degenerate output such as a one-word summary or an added preface. Terse translations are accepted, including CJK text that is much shorter than its English source.

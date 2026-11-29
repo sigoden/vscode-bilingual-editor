@@ -95,14 +95,6 @@ button:focus-visible {
   flex-wrap: wrap;
 }
 
-.toolbar-title {
-  font-weight: 600;
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .toolbar-languages {
   display: flex;
   align-items: center;
@@ -115,18 +107,34 @@ button:focus-visible {
   gap: 4px;
 }
 
-.language-label {
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
-}
-
 .language-select input {
   width: 82px;
   padding: 3px 6px;
 }
 
-.direction {
-  color: var(--vscode-descriptionForeground);
+.swap-languages {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.swap-languages:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+}
+
+.swap-languages:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .toolbar-actions {

@@ -5,10 +5,11 @@ import { LanguageSelect } from './LanguageSelect';
 
 interface ToolbarProps {
   doc: BilingualDocument;
-  fileName: string;
   provider: ProviderState | null;
   dirty: boolean;
+  readOnly?: boolean;
   onSetLanguages: (primary?: string, secondary?: string) => void;
+  onSwapLanguages: () => void;
   onRetranslateAll: () => void;
 }
 
@@ -28,7 +29,15 @@ function providerLabel(provider: ProviderState | null): string {
   return 'Provider: ready';
 }
 
-export function Toolbar({ doc, fileName, provider, dirty, onSetLanguages, onRetranslateAll }: ToolbarProps) {
+export function Toolbar({
+  doc,
+  provider,
+  dirty,
+  readOnly = false,
+  onSetLanguages,
+  onSwapLanguages,
+  onRetranslateAll,
+}: ToolbarProps) {
   const openSettings = useUiStore((state) => state.openSettings);
   const chipClass = !provider?.configured
     ? 'chip chip-warning'
@@ -40,24 +49,30 @@ export function Toolbar({ doc, fileName, provider, dirty, onSetLanguages, onRetr
     <header className="toolbar">
       <div className="toolbar-languages">
         <LanguageSelect
-          label="Primary"
+          label="Primary language"
           value={doc.meta.primaryLang}
           otherValue={doc.meta.secondaryLang}
+          disabled={readOnly}
           onChange={(value) => onSetLanguages(value, undefined)}
         />
-        <span className="direction" aria-label="translation direction">
-          →
-        </span>
+        <button
+          type="button"
+          className="swap-languages"
+          onClick={onSwapLanguages}
+          disabled={readOnly}
+          aria-label="Swap primary and secondary languages"
+          title="Swap primary and secondary languages (the left side becomes the source)"
+        >
+          ⇆
+        </button>
         <LanguageSelect
-          label="Secondary"
+          label="Secondary language"
           value={doc.meta.secondaryLang}
           otherValue={doc.meta.primaryLang}
+          disabled={readOnly}
           onChange={(value) => onSetLanguages(undefined, value)}
         />
       </div>
-      <span className="toolbar-title" title={fileName}>
-        {fileName}
-      </span>
       <div className={`${chipClass} provider-chip`} title={provider?.reason ?? providerLabel(provider)}>
         {providerLabel(provider)}
       </div>
