@@ -61,4 +61,20 @@ describe('inline markdown', () => {
   it('does not apply length heuristics to very short labels', () => {
     expect(validateInlineTranslation([{ type: 'text', text: 'Hi' }], '[zh-CN] «Hi»').ok).toBe(true);
   });
+
+  it('accepts terse translations of short labels', () => {
+    expect(validateInlineTranslation([{ type: 'text', text: 'Description' }], '描述').ok).toBe(true);
+    expect(validateInlineTranslation([{ type: 'text', text: 'Limitations' }], '限制').ok).toBe(true);
+    expect(validateInlineTranslation([{ type: 'text', text: 'Translation behavior' }], '翻译行为').ok).toBe(
+      true,
+    );
+  });
+
+  it('still rejects degenerate output for longer text', () => {
+    const source: InlineNode[] = [
+      { type: 'text', text: 'Round-trip guarantees are documented below in this section.' },
+    ];
+    expect(validateInlineTranslation(source, '好').reason).toBe('too-short');
+    expect(validateInlineTranslation(source, 'good').reason).toBe('too-short');
+  });
 });

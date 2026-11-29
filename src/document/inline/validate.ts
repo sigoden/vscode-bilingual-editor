@@ -54,6 +54,40 @@ function multisetEqual(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
+const MIN_LENGTH_RATIO = 0.1;
+const MAX_LENGTH_RATIO = 4;
+const MAX_CHECK_MIN_LENGTH = 10;
+
+/** Counts non-whitespace code points so CJK and Latin text compare fairly. */
+function contentLength(value: string): number {
+  return [...value.replace(/\s+/gu, '')].length;
+}
+
+/**
+ * Length heuristics catch degenerate output such as a one-word summary or an
+ * added preface. They must not reject terse translations: CJK text is often
+ * much shorter than its source, so the lower bound is an absolute floor with
+ * a low ratio instead of the old 25% rule. Both bounds are measured in code
+ * points without whitespace.
+ */
+export function checkLengthDeviation(
+  source: string,
+  output: string,
+): 'too-long' | 'too-short' | null {
+  const sourceLength = contentLength(source);
+  if (sourceLength === 0) {
+    return null;
+  }
+  const minimum = Math.min(sourceLength, Math.max(2, Math.ceil(sourceLength * MIN_LENGTH_RATIO)));
+  if (contentLength(output) < minimum) {
+    return 'too-short';
+  }
+  if (sourceLength >= MAX_CHECK_MIN_LENGTH && contentLength(output) > sourceLength * MAX_LENGTH_RATIO) {
+    return 'too-long';
+  }
+  return null;
+}
+
 /**
  * Validates a model output against the source inline structure. The model may
  * change words but must not invent or drop links, code spans, images or line
@@ -71,16 +105,9 @@ export function validateInlineTranslation(source: InlineNode[], output: string):
     return { ok: false, reason: 'fenced-output' };
   }
 
-  const sourceText = inlineToMarkdown(source).trim();
-  const sourceLength = Math.max(1, sourceText.length);
-  // Length heuristics are unreliable for very short labels and headings.
-  if (sourceLength >= 10) {
-    if (trimmed.length > sourceLength * 4) {
-      return { ok: false, reason: 'too-long' };
-    }
-    if (trimmed.length < sourceLength * 0.25) {
-      return { ok: false, reason: 'too-short' };
-    }
+  const lengthIssue = checkLengthDeviation(inlineToMarkdown(source), trimmed);
+  if (lengthIssue) {
+    return { ok: false, reason: lengthIssue };
   }
 
   const nodes = fromMarkdownInline(trimmed);

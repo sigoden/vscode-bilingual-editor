@@ -2,7 +2,7 @@ import type { BlockNode, BilingualDocument, ImageBlock, InlineNode, LeafBlock, T
 import { isLeafBlock } from '../document/model';
 import { walkBlocks } from '../document/ids';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
-import { validateInlineTranslation } from '../document/inline/validate';
+import { validateInlineTranslation, checkLengthDeviation } from '../document/inline/validate';
 import { cloneModel } from '../document/serialize';
 import type { PreparedRequest } from './translator';
 import { findUnit, parseTableMarkdown, sha256, tableToMarkdown, unitSourceText } from './units';
@@ -119,10 +119,7 @@ export function validateUnitOutput(
     }
     const source = findNode(model, prepared.unit.id);
     const sourceText = source?.type === 'image' ? source.alt[prepared.request.sourceLang]?.text ?? '' : '';
-    if (
-      sourceText.length >= 10 &&
-      (trimmed.length > sourceText.length * 4 || trimmed.length < sourceText.length * 0.25)
-    ) {
+    if (checkLengthDeviation(sourceText, trimmed)) {
       return { ok: false, reason: 'length-mismatch' };
     }
     return { ok: true, value: { kind: 'text', text: trimmed } };
@@ -165,7 +162,11 @@ export function validateUnitOutput(
         }
         const cellValidation = validateInlineTranslation(sourceContent, inlineToMarkdown(outputCell));
         if (!cellValidation.ok) {
-          return { ok: false, reason: cellValidation.reason ?? 'table-cell-invalid' };
+          const detail = cellValidation.reason ?? 'invalid';
+          return {
+            ok: false,
+            reason: `table-cell-invalid:r${rowIndex + 1}c${column + 1}:${detail}`,
+          };
         }
         outputRow[column] = cellValidation.nodes ?? [];
       }

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Fixes table and short-heading translations being rejected.
+
+- Relax the translation length heuristic so terse translations pass: lengths are counted in code points without whitespace, and the lower bound is a small absolute floor instead of 25% of the source. Chinese and other CJK translations, and short labels such as `Description` or `Limitations`, previously failed as `too-short`.
+- Apply the same length policy to image alt text, which used the same 25% rule.
+- Report table cell validation failures with row and column coordinates, for example `table-cell-invalid:r1c2:too-short`.
+
 ## 0.1.1
 
 Fixes blank editor windows and adds direct API key entry.

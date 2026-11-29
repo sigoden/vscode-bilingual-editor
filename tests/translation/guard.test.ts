@@ -99,6 +99,100 @@ describe('translation guard', () => {
     const valid = validateUnitOutput(tableDoc, tablePrepared, '| 甲 | 乙 |\n| --- | --- |');
     expect(valid.ok).toBe(true);
   });
+
+  it('accepts terse CJK cells and applies the whole table', () => {
+    const doc = documentWith([
+      {
+        id: 'b_table',
+        type: 'table',
+        children: [
+          {
+            id: 'b_row_head',
+            type: 'tableRow',
+            children: [
+              { id: 'b_head_1', type: 'tableCell', attrs: { header: true }, langs: { en: slot('Description') } },
+              { id: 'b_head_2', type: 'tableCell', attrs: { header: true }, langs: { en: slot('Command') } },
+            ],
+          },
+          {
+            id: 'b_row_body',
+            type: 'tableRow',
+            children: [
+              { id: 'b_body_1', type: 'tableCell', langs: { en: slot('Create a new document.') } },
+              { id: 'b_body_2', type: 'tableCell', langs: { en: slot('Run it.') } },
+            ],
+          },
+        ],
+      },
+    ]);
+    const prepared = preparedFor(doc, 'b_table');
+    const output = '| 描述 | 命令 |\n| --- | --- |\n| 创建新文档。 | 运行它。 |';
+    const validation = validateUnitOutput(doc, prepared, output);
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    expect(applied.changedBlocks.map((block) => block.id)).toEqual([
+      'b_head_1',
+      'b_head_2',
+      'b_body_1',
+      'b_body_2',
+    ]);
+    const table = applied.model.blocks[0];
+    const cells =
+      table?.type === 'table'
+        ? table.children.flatMap((row) => ('children' in row ? row.children : []))
+        : [];
+    expect(cells).toHaveLength(4);
+    for (const cell of cells) {
+      expect(cell).toMatchObject({
+        type: 'tableCell',
+        langs: {
+          'zh-CN': {
+            revision: 1,
+            origin: 'ai',
+            derivedFrom: { lang: 'en', revision: 1 },
+          },
+        },
+      });
+    }
+  });
+
+  it('reports the failing table cell coordinates', () => {
+    const doc = documentWith([
+      {
+        id: 'b_table',
+        type: 'table',
+        children: [
+          {
+            id: 'b_row',
+            type: 'tableRow',
+            children: [
+              { id: 'b_c1', type: 'tableCell', langs: { en: slot('Command') } },
+              { id: 'b_c2', type: 'tableCell', langs: { en: slot('Description') } },
+            ],
+          },
+        ],
+      },
+    ]);
+    const prepared = preparedFor(doc, 'b_table');
+    const validation = validateUnitOutput(doc, prepared, '| 命令 | 好 |\n| --- | --- |');
+    expect(validation.ok).toBe(false);
+    expect(validation.reason).toBe('table-cell-invalid:r1c2:too-short');
+  });
+
+  it('accepts terse image alt translations', () => {
+    const doc = documentWith([
+      {
+        id: 'b_img',
+        type: 'image',
+        attrs: { src: 'logo.png' },
+        alt: { en: { text: 'Description', revision: 1, origin: 'import', derivedFrom: null } },
+      },
+    ]);
+    const prepared = preparedFor(doc, 'b_img');
+    expect(prepared.unit.kind).toBe('image-alt');
+    const validation = validateUnitOutput(doc, prepared, '描述');
+    expect(validation.ok).toBe(true);
+  });
 });
 
 describe('applying validated translation', () => {

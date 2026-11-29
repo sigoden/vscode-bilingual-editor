@@ -106,7 +106,8 @@ The API key is stored under the SecretStorage key `bilingualEditor.apiKey`. It i
 
 - A user edit of side S queues `S → other(S)` when the other side is empty or was derived from S. A side holding a manual or imported translation is not overwritten automatically; use **Retranslate block** or **Retranslate Document** to force it.
 - Inline Markdown is translated as a unit. Links, inline code spans, images and hard breaks must keep their shape; the guard rejects output that changes them.
-- Tables are translated as one unit. Row and column counts must match, and each cell is validated independently.
+- Tables are translated as one unit. Row and column counts must match, and each cell is validated independently. A rejected cell is reported with its row and column.
+- Length checks only reject degenerate output such as a one-word summary or an added preface. Terse translations are accepted, including CJK text that is much shorter than its English source.
 - Every result is checked against the session life, unit shape, source revision, source hash, target revision and the latest task for that unit. A failed check drops the result without touching the document.
 - Retryable failures (`rate_limit`, `timeout`, `network`) use exponential backoff. Authentication failures and three consecutive failures of the same class pause the queue; resume from the banner or command.
 - A response cache keyed by unit kind, source hash, language pair and provider avoids duplicate spend when text is toggled back and forth.
