@@ -293,6 +293,7 @@ export function buildPreparedRequest(
   targetLang: LangCode,
   contextBlocks: number,
   correction?: string,
+  documentTitle?: string,
 ): PreparedRequest | null {
   const snapshot = buildUnitSnapshot(model, unitId, sourceLang, targetLang);
   if (!snapshot) {
@@ -313,7 +314,7 @@ export function buildPreparedRequest(
     sourceRevision: Math.max(0, ...snapshot.sourceRevisions),
     sourceHash: snapshot.sourceHash,
     context: {
-      title: model.meta.title,
+      ...(documentTitle ? { title: documentTitle } : {}),
       before: context.before,
       after: context.after,
     },

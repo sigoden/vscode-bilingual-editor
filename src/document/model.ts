@@ -7,7 +7,6 @@ export interface BilingualDocument {
 }
 
 export interface DocumentMeta {
-  title: string;
   primaryLang: LangCode;
   secondaryLang: LangCode;
   createdAt: string;

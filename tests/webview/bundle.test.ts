@@ -53,10 +53,10 @@ function waitFor(check: () => boolean, label: string, timeoutMs = 5000): Promise
 function initMessage(): InitMessage {
   return {
     type: 'init',
+    fileName: 'bundle.bilingual.json',
     document: {
       version: 1,
       meta: {
-        title: 'Bundled Document',
         primaryLang: 'en',
         secondaryLang: 'zh-CN',
         createdAt: '2026-01-01T00:00:00.000Z',
@@ -150,7 +150,10 @@ describe('built webview bundle', () => {
       window.document.body.appendChild(script);
 
       await waitFor(() => window.document.querySelector('.loading') !== null, 'the loading state');
-      expect(posted.some((message) => (message as { type?: string }).type === 'ready')).toBe(true);
+      await waitFor(
+        () => posted.some((message) => (message as { type?: string }).type === 'ready'),
+        'the ready message',
+      );
 
       window.dispatchEvent(new window.MessageEvent('message', { data: initMessage() }));
       await waitFor(
@@ -159,7 +162,7 @@ describe('built webview bundle', () => {
       );
 
       expect(errors).toEqual([]);
-      expect(window.document.body.textContent).toContain('Bundled Document');
+      expect(window.document.body.textContent).toContain('bundle.bilingual.json');
       expect(window.document.querySelectorAll('.pane').length).toBe(2);
       expect(
         window.document.querySelector('.bilingual-placeholder')?.getAttribute('data-placeholder'),

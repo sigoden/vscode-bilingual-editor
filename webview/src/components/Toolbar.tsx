@@ -5,6 +5,7 @@ import { LanguageSelect } from './LanguageSelect';
 
 interface ToolbarProps {
   doc: BilingualDocument;
+  fileName: string;
   provider: ProviderState | null;
   dirty: boolean;
   onSetLanguages: (primary?: string, secondary?: string) => void;
@@ -27,7 +28,7 @@ function providerLabel(provider: ProviderState | null): string {
   return 'Provider: ready';
 }
 
-export function Toolbar({ doc, provider, dirty, onSetLanguages, onRetranslateAll }: ToolbarProps) {
+export function Toolbar({ doc, fileName, provider, dirty, onSetLanguages, onRetranslateAll }: ToolbarProps) {
   const openSettings = useUiStore((state) => state.openSettings);
   const chipClass = !provider?.configured
     ? 'chip chip-warning'
@@ -37,9 +38,6 @@ export function Toolbar({ doc, provider, dirty, onSetLanguages, onRetranslateAll
 
   return (
     <header className="toolbar">
-      <div className="toolbar-title" title={doc.meta.title}>
-        {doc.meta.title || 'Untitled'}
-      </div>
       <div className="toolbar-languages">
         <LanguageSelect
           label="Primary"

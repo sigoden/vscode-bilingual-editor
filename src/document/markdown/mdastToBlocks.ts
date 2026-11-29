@@ -9,7 +9,6 @@ import type {
   TableCell,
   TableRow,
 } from 'mdast';
-import { toString as mdastToString } from 'mdast-util-to-string';
 import type { BlockNode, DocumentMeta, LangCode, LeafBlock, TextSlot } from '../model';
 import { createBlockId } from '../ids';
 import { phrasingToInline } from '../inline/fromMarkdown';
@@ -17,7 +16,6 @@ import { markdownStringifier } from '../inline/toMarkdown';
 
 export interface ImportOptions {
   lang: LangCode;
-  title?: string;
   now?: string;
 }
 
@@ -164,19 +162,15 @@ function convertFlow(node: RootContent, lang: LangCode): BlockNode[] {
   }
 }
 
-export function mdastToBlocks(tree: Root, lang: LangCode): { blocks: BlockNode[]; title: string } {
-  const blocks = tree.children.flatMap((child) => convertFlow(child, lang));
-  const heading = tree.children.find((child) => child.type === 'heading');
-  const title = heading ? mdastToString(heading).trim() : '';
-  return { blocks, title };
+export function mdastToBlocks(tree: Root, lang: LangCode): BlockNode[] {
+  return tree.children.flatMap((child) => convertFlow(child, lang));
 }
 
 export function createImportResult(tree: Root, options: ImportOptions): ImportResult {
-  const { blocks, title: headingTitle } = mdastToBlocks(tree, options.lang);
+  const blocks = mdastToBlocks(tree, options.lang);
   const now = options.now ?? new Date().toISOString();
   return {
     meta: {
-      title: options.title ?? (headingTitle || 'Untitled'),
       primaryLang: options.lang,
       secondaryLang: options.lang.toLowerCase().startsWith('en') ? 'zh-CN' : 'en',
       createdAt: now,

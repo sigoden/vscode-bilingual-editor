@@ -85,13 +85,11 @@ export function parseText(text: string): BilingualDocument {
 export function createEmptyDocument(
   primaryLang: string,
   secondaryLang: string,
-  title = 'Untitled',
   now = new Date().toISOString(),
 ): BilingualDocument {
   const doc: BilingualDocument = {
     version: 1,
     meta: {
-      title,
       primaryLang,
       secondaryLang,
       createdAt: now,
@@ -106,10 +104,9 @@ export function createEmptyDocument(
 export function createStarterDocument(
   primaryLang: string,
   secondaryLang: string,
-  title = 'Untitled',
   now = new Date().toISOString(),
 ): BilingualDocument {
-  const doc = createEmptyDocument(primaryLang, secondaryLang, title, now);
+  const doc = createEmptyDocument(primaryLang, secondaryLang, now);
   doc.blocks.push({
     id: 'b_start',
     type: 'paragraph',

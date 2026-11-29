@@ -43,10 +43,10 @@ afterAll(() => {
 function initMessage(): InitMessage {
   return {
     type: 'init',
+    fileName: 'smoke.bilingual.json',
     document: {
       version: 1,
       meta: {
-        title: 'Webview Smoke',
         primaryLang: 'en',
         secondaryLang: 'zh-CN',
         createdAt: '2026-01-01T00:00:00.000Z',
@@ -162,7 +162,7 @@ describe('webview React app', () => {
     });
 
     expect(errors).toEqual([]);
-    expect(container.textContent).toContain('Webview Smoke');
+    expect(container.textContent).toContain('smoke.bilingual.json');
     expect(container.textContent).toContain('Hello from the webview smoke test.');
     expect(container.textContent).toContain('Cell A');
     expect(container.textContent).toContain('const value = 42;');

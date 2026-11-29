@@ -71,7 +71,6 @@ The API key is stored under the SecretStorage key `bilingualEditor.apiKey`. It i
 {
   "version": 1,
   "meta": {
-    "title": "Example",
     "primaryLang": "en",
     "secondaryLang": "zh-CN",
     "createdAt": "2026-01-01T00:00:00.000Z",
@@ -102,6 +101,8 @@ The API key is stored under the SecretStorage key `bilingualEditor.apiKey`. It i
 
 `content: []` is a real empty paragraph. A missing language slot means "not translated yet". `derivedFrom` records which side and revision produced a slot. Container nodes (`blockquote`, lists, `table`, `tableRow`) store only `children`.
 
+The document has no title field. The toolbar and the translation context use the file name instead. Legacy version 1 files that still contain `meta.title` are accepted, and the field is dropped on the next save.
+
 ## Translation behavior
 
 - A user edit of side S queues `S → other(S)` when the other side is empty or was derived from S. A side holding a manual or imported translation is not overwritten automatically; use **Retranslate block** or **Retranslate Document** to force it.
@@ -121,7 +122,7 @@ Undo and redo are global, not per pane. A translation result is its own undo ste
 
 ## Markdown import and export
 
-Import parses GFM with remark, maps the supported subset to blocks, assigns stable ids and fills only the primary slot. The document title comes from the first heading, otherwise from the filename. Import never calls the provider.
+Import parses GFM with remark, maps the supported subset to blocks, assigns stable ids and fills only the primary slot. The document name comes from the filename; the first heading stays a regular block. Import never calls the provider.
 
 Export chooses the source or target language and writes deterministic Markdown with `-` bullets, `*` emphasis, fenced code blocks, ATX headings and GFM tables. Missing slots become empty paragraphs; raw blocks are emitted verbatim.
 

@@ -40,8 +40,9 @@ describe('markdown import', () => {
     expect(types).toContain('raw');
   });
 
-  it('uses the first heading as title', () => {
-    expect(doc.meta.title).toBe('Building a Reliable Editor');
+  it('imports meta without a title field', () => {
+    expect(doc.meta).not.toHaveProperty('title');
+    expect(doc.meta).toMatchObject({ primaryLang: 'en', secondaryLang: 'zh-CN' });
   });
 
   it('only fills the imported language slot', () => {

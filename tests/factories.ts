@@ -35,7 +35,6 @@ export function documentWith(blocks: BlockNode[], primaryLang = 'en', secondaryL
   return {
     version: 1,
     meta: {
-      title: 'Test',
       primaryLang,
       secondaryLang,
       createdAt: '2026-01-01T00:00:00.000Z',

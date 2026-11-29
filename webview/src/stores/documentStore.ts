@@ -31,6 +31,7 @@ export interface PatchSignal {
 
 interface DocumentState {
   document: BilingualDocument | null;
+  fileName: string;
   docRevision: number;
   statuses: Record<string, BlockStatus>;
   errors: Record<string, TranslationErrorCode>;
@@ -72,6 +73,7 @@ function replaceBlocks(blocks: BlockNode[], updates: BlockNode[]): BlockNode[] {
 function baseFromInit(message: InitMessage): Partial<DocumentState> {
   return {
     document: message.document,
+    fileName: message.fileName,
     docRevision: message.docRevision,
     statuses: message.statuses,
     errors: message.errors,
@@ -88,6 +90,7 @@ function baseFromInit(message: InitMessage): Partial<DocumentState> {
 
 export const useDocumentStore = create<DocumentState>((set, get) => ({
   document: null,
+  fileName: '',
   docRevision: 1,
   statuses: {},
   errors: {},

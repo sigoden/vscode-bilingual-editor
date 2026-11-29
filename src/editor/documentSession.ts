@@ -64,10 +64,6 @@ const STATUS_WORST: Record<BlockStatus, number> = {
   synced: 6,
 };
 
-function emptyStartDocument(primaryLang: string, secondaryLang: string, title: string): BilingualDocument {
-  return createStarterDocument(primaryLang, secondaryLang, title);
-}
-
 export class DocumentSession implements vscode.Disposable {
   readonly uri: vscode.Uri;
   model: BilingualDocument;
@@ -114,14 +110,13 @@ export class DocumentSession implements vscode.Disposable {
 
     const text = document.getText();
     if (text.trim().length === 0) {
-      const title = path.basename(document.uri.fsPath).replace(/\.bilingual\.json$/i, '');
-      this.model = emptyStartDocument('en', 'zh-CN', title || 'Untitled');
+      this.model = createStarterDocument('en', 'zh-CN');
     } else {
       try {
         this.model = migrate(JSON.parse(text));
         this.lastValidText = text;
       } catch (error) {
-        this.model = emptyStartDocument('en', 'zh-CN', path.basename(document.uri.fsPath));
+        this.model = createStarterDocument('en', 'zh-CN');
         this.invalid = true;
         this.readOnly = true;
         if (error instanceof UnsupportedVersionError) {
@@ -172,8 +167,12 @@ export class DocumentSession implements vscode.Disposable {
     return this.disposed;
   }
 
-  get title(): string {
-    return this.model.meta.title;
+  get fileName(): string {
+    return path.basename(this.uri.fsPath);
+  }
+
+  private get documentName(): string {
+    return this.fileName.replace(/\.bilingual\.json$/i, '');
   }
 
   get providerState(): ProviderState {
@@ -743,6 +742,7 @@ export class DocumentSession implements vscode.Disposable {
           targetLang,
           this.settings.translation.contextBlocks,
           correction,
+          this.documentName,
         ),
     });
     this.latestTask.set(key, seq);
@@ -1159,6 +1159,7 @@ export class DocumentSession implements vscode.Disposable {
     const message: InitMessage = {
       type: 'init',
       document: this.model,
+      fileName: this.fileName,
       docRevision: this.docRevision,
       statuses: Object.fromEntries(this.statuses),
       errors: Object.fromEntries(this.errors),

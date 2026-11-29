@@ -24,7 +24,6 @@ function fixture(): string {
     {
       version: 1,
       meta: {
-        title: 'Integration Fixture',
         primaryLang: 'en',
         secondaryLang: 'zh-CN',
         createdAt: '2026-01-01T00:00:00.000Z',
@@ -65,7 +64,7 @@ export async function run(): Promise<void> {
   assert.ok(vscode.window.tabGroups.activeTabGroup.activeTab, 'custom editor tab should open');
 
   const document = await vscode.workspace.openTextDocument(uri);
-  assert.ok(document.getText().includes('Integration Fixture'));
+  assert.ok(document.getText().includes('Hello from the integration test.'));
 
   const edited = fixture().replace('Hello from the integration test.', 'Hello after an external edit.');
   const workspaceEdit = new vscode.WorkspaceEdit();

@@ -77,6 +77,23 @@ describe('migration', () => {
     }
   });
 
+  it('drops the legacy meta title on load', () => {
+    const raw = {
+      version: 1,
+      meta: {
+        title: 'Legacy',
+        primaryLang: 'en',
+        secondaryLang: 'zh-CN',
+        createdAt: 'a',
+        updatedAt: 'b',
+      },
+      blocks: [],
+    };
+    const parsed = migrate(raw);
+    expect(parsed.meta).not.toHaveProperty('title');
+    expect(serializeDocument(parsed)).not.toContain('"title"');
+  });
+
   it('rejects documents whose two languages are the same', () => {
     const doc = createStarterDocument('en', 'en');
     expect(() => migrate(doc)).toThrow(/must differ/i);

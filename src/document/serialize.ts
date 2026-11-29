@@ -167,7 +167,6 @@ export function serializeDocument(doc: BilingualDocument): string {
   const projection = {
     version: doc.version,
     meta: {
-      title: doc.meta.title,
       primaryLang: doc.meta.primaryLang,
       secondaryLang: doc.meta.secondaryLang,
       createdAt: doc.meta.createdAt,

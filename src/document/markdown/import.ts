@@ -5,14 +5,13 @@ import { createImportResult } from './mdastToBlocks';
 
 export interface MarkdownImportOptions {
   lang: LangCode;
-  title?: string;
   secondaryLang?: LangCode;
   now?: string;
 }
 
 export function markdownToDocument(markdown: string, options: MarkdownImportOptions): BilingualDocument {
   const tree = markdownProcessor.parse(markdown) as Root;
-  const result = createImportResult(tree, { lang: options.lang, title: options.title, now: options.now });
+  const result = createImportResult(tree, { lang: options.lang, now: options.now });
   if (options.secondaryLang && options.secondaryLang !== options.lang) {
     result.meta.secondaryLang = options.secondaryLang;
   }

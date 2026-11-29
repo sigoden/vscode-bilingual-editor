@@ -76,6 +76,7 @@ export interface BaseState {
 export interface InitMessage extends BaseState {
   type: 'init';
   document: BilingualDocument;
+  fileName: string;
 }
 
 export interface StateMessage extends BaseState {

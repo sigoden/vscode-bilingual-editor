@@ -99,20 +99,12 @@ async function newDocument(context: vscode.ExtensionContext): Promise<void> {
   if (!secondaryLang) {
     return;
   }
-  const title = await vscode.window.showInputBox({
-    title: 'New Bilingual Document',
-    prompt: 'Document title',
-    value: 'Untitled',
-  });
-  if (title === undefined) {
-    return;
-  }
   const chosen = await saveDialog('untitled.bilingual.json', 'Bilingual JSON', ['json']);
   if (!chosen) {
     return;
   }
   const uri = ensureBilingualFileName(chosen);
-  const doc = createStarterDocument(primaryLang, secondaryLang, title || 'Untitled');
+  const doc = createStarterDocument(primaryLang, secondaryLang);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(doc)));
   logInfo(`Created bilingual document at ${uri.fsPath}.`);
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
@@ -167,9 +159,6 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
       secondaryLang,
     }),
   );
-  if (!document.meta.title || document.meta.title === 'Untitled') {
-    document.meta.title = path.basename(selected.fsPath, path.extname(selected.fsPath));
-  }
 
   const baseName = path.basename(selected.fsPath, path.extname(selected.fsPath));
   const chosen = await saveDialog(`${baseName}.bilingual.json`, 'Bilingual JSON', ['json'], selected);

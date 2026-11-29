@@ -88,6 +88,7 @@ function unitIds(doc: BilingualDocument): string[] {
 
 export function App() {
   const doc = useDocumentStore((state) => state.document);
+  const fileName = useDocumentStore((state) => state.fileName);
   const statuses = useDocumentStore((state) => state.statuses);
   const errors = useDocumentStore((state) => state.errors);
   const provider = useDocumentStore((state) => state.provider);
@@ -181,6 +182,7 @@ export function App() {
     <div className="app">
       <Toolbar
         doc={doc}
+        fileName={fileName}
         provider={provider}
         dirty={dirty}
         onSetLanguages={(primary, secondary) => void handleSetLanguages(primary, secondary)}
