@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import {
+  blocksToLogical,
+  editorContentFromModel,
+  logicalFromPmDocument,
+  revisionMapFromBlocks,
+} from '../../webview/src/editor/logical';
+import { diffLogical } from '../../webview/src/editor/diff';
+import { documentWith, paragraph, slot } from '../factories';
+import type { BilingualDocument } from '../../src/document/model';
+import { inlineToMarkdown } from '../../src/document/inline/toMarkdown';
+import { fromMarkdownInline } from '../../src/document/inline/fromMarkdown';
+
+function richDocument(): BilingualDocument {
+  return documentWith([
+    {
+      id: 'b_heading',
+      type: 'heading',
+      attrs: { level: 1 },
+      langs: { en: slot('Title') },
+    },
+    paragraph('b_para', { en: slot('Hello **world**') }),
+    {
+      id: 'b_list',
+      type: 'bulletList',
+      children: [
+        {
+          id: 'b_item',
+          type: 'listItem',
+          children: [paragraph('b_item_para', { en: slot('Item') })],
+        },
+      ],
+    },
+    {
+      id: 'b_quote',
+      type: 'blockquote',
+      children: [paragraph('b_quote_para', { en: slot('Quote') })],
+    },
+    {
+      id: 'b_code',
+      type: 'codeBlock',
+      attrs: { language: 'ts' },
+      text: 'const a = 1;',
+    },
+    {
+      id: 'b_table',
+      type: 'table',
+      children: [
+        {
+          id: 'b_row',
+          type: 'tableRow',
+          children: [
+            { id: 'b_cell_a', type: 'tableCell', attrs: { header: true }, langs: { en: slot('A') } },
+            { id: 'b_cell_b', type: 'tableCell', attrs: { header: true }, langs: { en: slot('B') } },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'b_image',
+      type: 'image',
+      attrs: { src: 'x.png' },
+      alt: { en: { text: 'Diagram', revision: 1, origin: 'import', derivedFrom: null } },
+    },
+    {
+      id: 'b_raw',
+      type: 'raw',
+      attrs: { format: 'html', source: '<div>x</div>' },
+    },
+  ]);
+}
+
+describe('webview logical conversion', () => {
+  it('round trips the model through ProseMirror JSON', () => {
+    const doc = richDocument();
+    const content = editorContentFromModel(doc, 'en');
+    const logical = logicalFromPmDocument(content);
+    const expected = blocksToLogical(doc.blocks, 'en');
+    expect(logical).toEqual(expected);
+    expect(logical.every((node) => typeof node.id === 'string')).toBe(true);
+    const table = logical.find((node) => node.id === 'b_table');
+    expect(table?.children?.[0]?.children?.[0]?.content).toBeDefined();
+    const image = logical.find((node) => node.id === 'b_image');
+    expect(image?.altText).toBe('Diagram');
+  });
+
+  it('converts markdown inline content without losing marks', () => {
+    const content = fromMarkdownInline('Hello **world**');
+    expect(inlineToMarkdown(content)).toBe('Hello **world**');
+  });
+});
+
+describe('webview diff', () => {
+  it('produces content ops with the previous revision as base', () => {
+    const prev = blocksToLogical([paragraph('b_one', { en: slot('Hello', { revision: 3 }) })], 'en');
+    const next = blocksToLogical([paragraph('b_one', { en: slot('Hello!', { revision: 3 }) })], 'en');
+    const revisions = new Map([['b_one', 3]]);
+    const diff = diffLogical(prev, next, revisions, 'en');
+    expect(diff.ops).toEqual([
+      { kind: 'content', blockId: 'b_one', lang: 'en', baseRevision: 3, content: [{ type: 'text', text: 'Hello!' }] },
+    ]);
+    expect(diff.revisionUpdates.get('b_one')).toBe(4);
+  });
+
+  it('reports insert, move and remove operations', () => {
+    const prev = blocksToLogical(
+      [paragraph('b_a', { en: slot('A') }), paragraph('b_b', { en: slot('B') })],
+      'en',
+    );
+    const next = blocksToLogical(
+      [paragraph('b_b', { en: slot('B') }), paragraph('b_new', { en: slot('C') })],
+      'en',
+    );
+    const diff = diffLogical(prev, next, new Map(), 'en');
+    expect(diff.ops.some((op) => op.kind === 'remove' && op.blockId === 'b_a')).toBe(true);
+    expect(diff.ops.some((op) => op.kind === 'insert' && op.node.id === 'b_new')).toBe(true);
+    expect(diff.ops.some((op) => op.kind === 'move' && op.blockId === 'b_b')).toBe(true);
+    const content = diff.ops.filter((op) => op.kind === 'content');
+    expect(content).toHaveLength(1);
+    expect(content[0]).toMatchObject({ blockId: 'b_new', baseRevision: 0 });
+  });
+
+  it('creates content ops for every cell of an inserted table', () => {
+    const prev = blocksToLogical([paragraph('b_one', { en: slot('A') })], 'en');
+    const next = [...prev, ...blocksToLogical(richDocument().blocks.filter((block) => block.id === 'b_table'), 'en')];
+    const diff = diffLogical(prev, next, new Map([['b_one', 1]]), 'en');
+    const contentIds = diff.ops
+      .filter((op) => op.kind === 'content')
+      .map((op) => (op.kind === 'content' ? op.blockId : ''));
+    expect(contentIds).toContain('b_cell_a');
+    expect(contentIds).toContain('b_cell_b');
+  });
+});

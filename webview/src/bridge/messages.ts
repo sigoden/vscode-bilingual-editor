@@ -1,0 +1,21 @@
+export { onHostMessage, postMessage } from './vscodeApi';
+export type {
+  HostMessage,
+  WebviewMessage,
+  ProviderState,
+  SettingsView,
+  TranslationSettingsView,
+  ProviderForm,
+  StateReason,
+  AckMessage,
+  BlockUpdateMessage,
+  ConfigMessage,
+  InitMessage,
+  InvalidMessage,
+  QueueState,
+  StateMessage,
+  StatusMessage,
+  ToastMessage,
+  TestResultMessage,
+} from '../../../src/editor/protocol';
+export { VIEW_TYPE } from '../../../src/editor/protocol';

@@ -1,0 +1,110 @@
+import { mergeAttributes, Node } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import Link from '@tiptap/extension-link';
+import Image from '@tiptap/extension-image';
+import Table from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableHeader from '@tiptap/extension-table-header';
+import TableCell from '@tiptap/extension-table-cell';
+import { BlockId } from './blockId';
+
+const BlockImage = Image.extend({
+  addAttributes() {
+    const parent = this.parent?.() ?? {};
+    return {
+      ...parent,
+      width: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('width'),
+        renderHTML: (attributes) => (attributes.width ? { width: attributes.width } : {}),
+      },
+      height: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('height'),
+        renderHTML: (attributes) => (attributes.height ? { height: attributes.height } : {}),
+      },
+    };
+  },
+});
+
+export const InlineImage = Node.create({
+  name: 'inlineImage',
+  inline: true,
+  group: 'inline',
+  atom: true,
+  selectable: true,
+  draggable: false,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+      title: { default: null },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'img[data-inline-image]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['img', mergeAttributes(HTMLAttributes, { 'data-inline-image': 'true' })];
+  },
+});
+
+export const RawBlock = Node.create({
+  name: 'rawBlock',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: false,
+  isolating: true,
+  addAttributes() {
+    return {
+      source: { default: '' },
+      format: { default: 'html' },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'pre[data-raw-block]' }];
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    return [
+      'pre',
+      mergeAttributes(HTMLAttributes, {
+        'data-raw-block': 'true',
+        class: 'raw-block',
+        title: `Raw ${String(node.attrs.format ?? 'html')} block (read-only)`,
+      }),
+      String(node.attrs.source ?? ''),
+    ];
+  },
+});
+
+export function createExtensions() {
+  return [
+    StarterKit.configure({
+      history: false,
+    }),
+    Link.configure({
+      openOnClick: false,
+      autolink: false,
+      linkOnPaste: false,
+      HTMLAttributes: {
+        rel: 'noopener noreferrer',
+        target: '_blank',
+      },
+    }),
+    BlockImage.configure({
+      allowBase64: true,
+      inline: false,
+    }),
+    InlineImage,
+    Table.configure({
+      resizable: false,
+      allowTableNodeSelection: true,
+    }),
+    TableRow,
+    TableHeader,
+    TableCell,
+    RawBlock,
+    BlockId,
+  ];
+}

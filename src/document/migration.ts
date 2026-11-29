@@ -1,0 +1,122 @@
+import type { BilingualDocument } from './model';
+import { createBlockId, ensureUniqueIds } from './ids';
+import { normalizeUnknownBlocks, parseDocument } from './schema';
+import { serializeDocument } from './serialize';
+
+export class UnsupportedVersionError extends Error {
+  constructor(public readonly version: unknown) {
+    super(`Document version ${String(version)} is newer than this extension supports.`);
+    this.name = 'UnsupportedVersionError';
+  }
+}
+
+export class InvalidDocumentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidDocumentError';
+  }
+}
+
+export type MigrationStep = (raw: Record<string, unknown>) => Record<string, unknown>;
+
+/**
+ * Ordered migration steps. Each step receives the raw object at version N and
+ * returns the object at version N + 1. Version 1 is the initial format, so the
+ * chain is empty today.
+ */
+export const MIGRATIONS: Record<number, MigrationStep> = {};
+
+export function migrate(raw: unknown): BilingualDocument {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new InvalidDocumentError('Document root must be an object.');
+  }
+  const record = { ...(raw as Record<string, unknown>) };
+  const version = record.version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    throw new InvalidDocumentError('Document has no valid version.');
+  }
+  if (version > 1) {
+    throw new UnsupportedVersionError(version);
+  }
+
+  let current = record;
+  for (let from = version; from < 1; from += 1) {
+    const step = MIGRATIONS[from];
+    if (!step) {
+      throw new InvalidDocumentError(`No migration registered from version ${from}.`);
+    }
+    current = step(current);
+    current.version = from + 1;
+  }
+
+  current.blocks = normalizeUnknownBlocks(current.blocks);
+  const parsed = parseDocument(current);
+  parsed.blocks = ensureUniqueIds(parsed.blocks).blocks;
+  if (parsed.blocks.length === 0) {
+    parsed.blocks.push({
+      id: createBlockId(),
+      type: 'paragraph',
+      langs: {
+        [parsed.meta.primaryLang]: { content: [], revision: 1, origin: 'import', derivedFrom: null },
+      },
+    });
+  }
+  return parsed;
+}
+
+export function parseText(text: string): BilingualDocument {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw new InvalidDocumentError(error instanceof Error ? error.message : 'Invalid JSON.');
+  }
+  return migrate(raw);
+}
+
+export function createEmptyDocument(
+  primaryLang: string,
+  secondaryLang: string,
+  title = 'Untitled',
+  now = new Date().toISOString(),
+): BilingualDocument {
+  const doc: BilingualDocument = {
+    version: 1,
+    meta: {
+      title,
+      primaryLang,
+      secondaryLang,
+      createdAt: now,
+      updatedAt: now,
+    },
+    blocks: [],
+  };
+  return doc;
+}
+
+/** Creates a new document with one empty paragraph in the primary language. */
+export function createStarterDocument(
+  primaryLang: string,
+  secondaryLang: string,
+  title = 'Untitled',
+  now = new Date().toISOString(),
+): BilingualDocument {
+  const doc = createEmptyDocument(primaryLang, secondaryLang, title, now);
+  doc.blocks.push({
+    id: 'b_start',
+    type: 'paragraph',
+    langs: {
+      [primaryLang]: { content: [], revision: 1, origin: 'import', derivedFrom: null },
+    },
+  });
+  return doc;
+}
+
+export function touchDocument(doc: BilingualDocument, now = new Date().toISOString()): BilingualDocument {
+  doc.meta.updatedAt = now;
+  return doc;
+}
+
+export function documentToText(doc: BilingualDocument): string {
+  return serializeDocument(touchDocument(doc));
+}

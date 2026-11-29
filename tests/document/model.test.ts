@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import { createBlockId, ensureUniqueIds } from '../../src/document/ids';
+import { checkInvariants } from '../../src/document/invariants';
+import { deriveStatus } from '../../src/document/status';
+import { migrate, parseText, createStarterDocument, UnsupportedVersionError } from '../../src/document/migration';
+import { serializeDocument } from '../../src/document/serialize';
+import { documentWith, paragraph, slot, text } from '../factories';
+
+describe('ids', () => {
+  it('creates 12 character base64url ids and they are unique', () => {
+    const ids = new Set(Array.from({ length: 500 }, () => createBlockId()));
+    expect(ids.size).toBe(500);
+    for (const id of ids) {
+      expect(id).toMatch(/^b_[A-Za-z0-9_-]{12}$/);
+    }
+  });
+
+  it('deduplicates keeping the first occurrence', () => {
+    const blocks = [paragraph('same', { en: slot('a') }), paragraph('same', { en: slot('b') })];
+    const result = ensureUniqueIds(blocks);
+    expect(result.changed).toBe(true);
+    expect(blocks[0]?.id).toBe('same');
+    expect(blocks[1]?.id).not.toBe('same');
+  });
+});
+
+describe('serialization', () => {
+  it('is deterministic and round trips', () => {
+    const doc = documentWith([
+      paragraph('b_one', {
+        'zh-CN': slot('你好'),
+        en: slot('Hello'),
+      }),
+    ]);
+    const first = serializeDocument(doc);
+    const second = serializeDocument(JSON.parse(first) as typeof doc);
+    expect(first).toBe(second);
+    const parsed = parseText(first);
+    expect(parsed.blocks[0]).toMatchObject({ id: 'b_one', type: 'paragraph' });
+    expect(parsed.blocks[0]?.type === 'paragraph' && parsed.blocks[0].langs.en?.content).toEqual(text('Hello'));
+    expect(serializeDocument(parsed)).toBe(first);
+  });
+
+  it('orders language keys alphabetically', () => {
+    const doc = documentWith([
+      paragraph('b_one', {
+        'zh-CN': slot('你好'),
+        en: slot('Hello'),
+      }),
+    ]);
+    const value = serializeDocument(doc);
+    expect(value.indexOf('"en"')).toBeLessThan(value.indexOf('"zh-CN"'));
+  });
+});
+
+describe('migration', () => {
+  it('rejects newer versions', () => {
+    expect(() => migrate({ version: 2, meta: {}, blocks: [] })).toThrow(UnsupportedVersionError);
+  });
+
+  it('turns unknown block types into raw blocks', () => {
+    const raw = {
+      version: 1,
+      meta: {
+        title: 'x',
+        primaryLang: 'en',
+        secondaryLang: 'zh-CN',
+        createdAt: 'a',
+        updatedAt: 'b',
+      },
+      blocks: [{ id: 'b_x', type: 'futureNode', payload: { hello: 'world' } }],
+    };
+    const parsed = migrate(raw);
+    expect(parsed.blocks[0]?.type).toBe('raw');
+    if (parsed.blocks[0]?.type === 'raw') {
+      expect(parsed.blocks[0].attrs.source).toContain('futureNode');
+    }
+  });
+
+  it('adds a starter paragraph to otherwise empty documents', () => {
+    const doc = createStarterDocument('en', 'zh-CN');
+    const parsed = migrate({ ...doc, blocks: [] });
+    expect(parsed.blocks).toHaveLength(1);
+    expect(parsed.blocks[0]?.type).toBe('paragraph');
+  });
+});
+
+describe('invariants', () => {
+  it('accepts a valid document', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('hi') })]);
+    expect(checkInvariants(doc)).toEqual([]);
+  });
+
+  it('rejects invalid nesting and duplicate ids', () => {
+    const doc = documentWith([
+      paragraph('b_same', { en: slot('a') }),
+      {
+        id: 'b_list',
+        type: 'bulletList',
+        children: [
+          { id: 'b_same', type: 'tableRow', children: [] },
+        ],
+      },
+    ]);
+    const issues = checkInvariants(doc);
+    expect(issues.some((issue) => issue.code === 'duplicate-id')).toBe(true);
+    expect(issues.some((issue) => issue.code === 'invalid-child')).toBe(true);
+  });
+});
+
+describe('status', () => {
+  it('derives empty when both sides are empty', () => {
+    const leaf = paragraph('b_one', { en: { content: [], revision: 1, origin: 'user', derivedFrom: null } });
+    expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('empty');
+  });
+
+  it('derives synced when a target slot links to the current source revision', () => {
+    const leaf = paragraph('b_one', {
+      en: slot('Hello', { origin: 'user' }),
+      'zh-CN': slot('你好', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),
+    });
+    expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('synced');
+  });
+
+  it('derives manual when a user edit made a link stale', () => {
+    const leaf = paragraph('b_one', {
+      en: slot('Hello again', { revision: 2, origin: 'user' }),
+      'zh-CN': slot('你好', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),
+    });
+    expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('manual');
+  });
+
+  it('derives outdated for imported text with no link', () => {
+    const leaf = paragraph('b_one', { en: slot('Hello'), 'zh-CN': slot('你好') });
+    expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('outdated');
+  });
+
+  it('overlays runtime state first', () => {
+    const leaf = paragraph('b_one', { en: slot('Hello') });
+    expect(deriveStatus(leaf, 'en', 'zh-CN', { status: 'error', error: 'timeout' })).toBe('error');
+    expect(deriveStatus(leaf, 'en', 'zh-CN', { status: 'translating' })).toBe('translating');
+    expect(deriveStatus(leaf, 'en', 'zh-CN', { status: 'pending' })).toBe('pending');
+  });
+});

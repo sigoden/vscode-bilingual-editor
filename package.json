@@ -1,0 +1,212 @@
+{
+  "name": "vscode-bilingual-editor",
+  "displayName": "Bilingual Editor",
+  "description": "Side-by-side bilingual Markdown editing with bidirectional AI translation.",
+  "publisher": "sigoden",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "bilingual",
+    "translation",
+    "markdown",
+    "editor",
+    "ai"
+  ],
+  "main": "./dist/extension.js",
+  "icon": "media/icon.png",
+  "activationEvents": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "bilingualEditor.editor",
+        "displayName": "Bilingual Editor",
+        "selector": [
+          {
+            "filenamePattern": "*.bilingual.json"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "bilingualEditor.newDocument",
+        "title": "Bilingual Editor: New Document"
+      },
+      {
+        "command": "bilingualEditor.importMarkdown",
+        "title": "Bilingual Editor: Import Markdown"
+      },
+      {
+        "command": "bilingualEditor.exportSourceMarkdown",
+        "title": "Bilingual Editor: Export Source Markdown"
+      },
+      {
+        "command": "bilingualEditor.exportTargetMarkdown",
+        "title": "Bilingual Editor: Export Target Markdown"
+      },
+      {
+        "command": "bilingualEditor.retranslateDocument",
+        "title": "Bilingual Editor: Retranslate Document"
+      },
+      {
+        "command": "bilingualEditor.configureProvider",
+        "title": "Bilingual Editor: Configure Provider"
+      },
+      {
+        "command": "bilingualEditor.resumeTranslation",
+        "title": "Bilingual Editor: Resume Translation"
+      },
+      {
+        "command": "bilingualEditor.showLogs",
+        "title": "Bilingual Editor: Show Logs"
+      }
+    ],
+    "configuration": {
+      "title": "Bilingual Editor",
+      "properties": {
+        "bilingualEditor.provider.kind": {
+          "type": "string",
+          "enum": [
+            "openai-compatible",
+            "mock"
+          ],
+          "default": "openai-compatible",
+          "description": "Translation provider implementation."
+        },
+        "bilingualEditor.provider.baseUrl": {
+          "type": "string",
+          "default": "",
+          "description": "OpenAI-compatible API base URL, for example https://api.openai.com/v1."
+        },
+        "bilingualEditor.provider.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model name. Empty means the provider is not configured."
+        },
+        "bilingualEditor.provider.temperature": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sampling temperature. Translation uses 0 for determinism."
+        },
+        "bilingualEditor.provider.timeoutMs": {
+          "type": "number",
+          "default": 30000,
+          "minimum": 1000,
+          "description": "Per-request timeout in milliseconds."
+        },
+        "bilingualEditor.translation.autoTranslate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Translate edited blocks automatically. Disable for manual-only mode."
+        },
+        "bilingualEditor.translation.debounceMs": {
+          "type": "number",
+          "default": 300,
+          "minimum": 0,
+          "description": "Per-block translation debounce in milliseconds."
+        },
+        "bilingualEditor.translation.maxConcurrency": {
+          "type": "number",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Maximum concurrent translation requests."
+        },
+        "bilingualEditor.translation.contextBlocks": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Neighbouring source blocks sent as context on each side."
+        },
+        "bilingualEditor.translation.retryCount": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Retries for retryable translation failures."
+        },
+        "bilingualEditor.translation.retranslateAfterUndo": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically retranslate blocks that become outdated after undo."
+        },
+        "bilingualEditor.ui.showBlockBadges": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show per-block translation status badges."
+        },
+        "bilingualEditor.mock.latencyMs": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Artificial latency for the mock provider."
+        },
+        "bilingualEditor.mock.failureRate": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Deterministic mock failure rate, 0 to 1."
+        },
+        "bilingualEditor.debugLogContent": {
+          "type": "boolean",
+          "default": false,
+          "description": "Log document content to the Bilingual Editor output channel. Off by default for privacy."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.webview.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:vscode": "node ./tests/vscode/run.mjs",
+    "package": "npm run build && vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "@tiptap/core": "^2.11.5",
+    "@tiptap/extension-image": "^2.11.5",
+    "@tiptap/extension-link": "^2.11.5",
+    "@tiptap/extension-table": "^2.11.5",
+    "@tiptap/extension-table-cell": "^2.11.5",
+    "@tiptap/extension-table-header": "^2.11.5",
+    "@tiptap/extension-table-row": "^2.11.5",
+    "@tiptap/pm": "^2.11.5",
+    "@tiptap/react": "^2.11.5",
+    "@tiptap/starter-kit": "^2.11.5",
+    "mdast-util-to-string": "^4.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remark-gfm": "^4.0.0",
+    "remark-parse": "^11.0.0",
+    "remark-stringify": "^11.0.0",
+    "unified": "^11.0.5",
+    "unist-util-visit": "^5.0.0",
+    "zod": "^3.25.76",
+    "zustand": "^4.5.5"
+  },
+  "devDependencies": {
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^20.19.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

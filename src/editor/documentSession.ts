@@ -1,0 +1,1094 @@
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import type {
+  BlockNode,
+  BlockStatus,
+  BilingualDocument,
+  ImageBlock,
+  LangCode,
+  LeafBlock,
+  TranslationErrorCode,
+} from '../document/model';
+import { inlineToPlainText, isLeafBlock, otherLang } from '../document/model';
+import { walkBlocks } from '../document/ids';
+import { applyEditBatch, canAutoTranslate, type ApplyResult, type ContentChange, type EditOp } from '../document/patch';
+import { createStarterDocument, InvalidDocumentError, migrate, parseText, UnsupportedVersionError } from '../document/migration';
+import { serializeDocument } from '../document/serialize';
+import { deriveStatus, type RuntimeBlockState } from '../document/status';
+import { readSettings, publicSettings, saveProviderSettings, saveUiSettings, type AllSettings } from '../config/settings';
+import { getApiKey, setApiKey } from '../config/secrets';
+import { createTranslator, isProviderConfigured } from '../translation/factory';
+import type { Translator } from '../translation/translator';
+import { TranslationQueue, type QueueStatus } from '../translation/queue';
+import type { TranslationError } from '../translation/errors';
+import { ERROR_MESSAGES } from '../translation/errors';
+import {
+  applyValidatedTranslation,
+  checkGuard,
+  validateUnitOutput,
+} from '../translation/guard';
+import {
+  buildPreparedRequest,
+  collectUnits,
+  findUnit,
+  isTooLarge,
+  sha256,
+  unitSourceText,
+  type UnitSnapshot,
+} from '../translation/units';
+import type { TranslationResult } from '../translation/translator';
+import type { PreparedRequest } from '../translation/translator';
+import type {
+  AckMessage,
+  BlockUpdateMessage,
+  HostMessage,
+  InitMessage,
+  ProviderState,
+  SettingsView,
+  StateReason,
+  WebviewMessage,
+} from './protocol';
+import { Persistence } from './persistence';
+import { performRedo, performUndo } from './undoBridge';
+import { logError, logInfo } from '../utils/log';
+
+interface ViewInfo {
+  id: number;
+  webview: vscode.Webview;
+}
+
+const STATUS_WORST: Record<BlockStatus, number> = {
+  error: 0,
+  translating: 1,
+  pending: 2,
+  manual: 3,
+  outdated: 4,
+  empty: 5,
+  synced: 6,
+};
+
+function emptyStartDocument(primaryLang: string, secondaryLang: string, title: string): BilingualDocument {
+  return createStarterDocument(primaryLang, secondaryLang, title);
+}
+
+export class DocumentSession implements vscode.Disposable {
+  readonly uri: vscode.Uri;
+  model: BilingualDocument;
+  docRevision = 1;
+  invalid = false;
+  readOnly = false;
+  readOnlyReason: string | undefined;
+
+  private readonly context: vscode.ExtensionContext;
+  private readonly document: vscode.TextDocument;
+  private readonly persistence: Persistence;
+  private readonly views = new Map<vscode.Webview, ViewInfo>();
+  private readonly disposables: vscode.Disposable[] = [];
+  private readonly runtime = new Map<string, RuntimeBlockState>();
+  private readonly latestTask = new Map<string, number>();
+  private readonly invalidRetries = new Map<string, number>();
+  private readonly statuses = new Map<string, BlockStatus>();
+  private readonly errors = new Map<string, TranslationErrorCode>();
+  private readonly onActive: (session: DocumentSession) => void;
+  private settings: AllSettings;
+  private apiKey: string | undefined;
+  private translator: Translator | null = null;
+  private queue: TranslationQueue | null = null;
+  private nextViewId = 1;
+  private disposed = false;
+  private unsupportedVersion = false;
+  private lastValidText: string | undefined;
+  private focusedUnitId: string | undefined;
+  private pendingExternalReason: Extract<StateReason, 'undo' | 'redo'> | undefined;
+
+  private constructor(
+    context: vscode.ExtensionContext,
+    document: vscode.TextDocument,
+    settings: AllSettings,
+    apiKey: string | undefined,
+    onActive: (session: DocumentSession) => void,
+  ) {
+    this.context = context;
+    this.document = document;
+    this.uri = document.uri;
+    this.settings = settings;
+    this.apiKey = apiKey;
+    this.onActive = onActive;
+
+    const text = document.getText();
+    if (text.trim().length === 0) {
+      const title = path.basename(document.uri.fsPath).replace(/\.bilingual\.json$/i, '');
+      this.model = emptyStartDocument('en', 'zh-CN', title || 'Untitled');
+      this.unsupportedVersion = false;
+    } else {
+      try {
+        this.model = migrate(JSON.parse(text));
+        this.lastValidText = text;
+      } catch (error) {
+        this.model = emptyStartDocument('en', 'zh-CN', path.basename(document.uri.fsPath));
+        this.invalid = true;
+        this.readOnly = true;
+        if (error instanceof UnsupportedVersionError) {
+          this.unsupportedVersion = true;
+          this.readOnlyReason =
+            'This document uses a newer format than this extension supports. It was opened read-only.';
+          this.invalid = true;
+        } else {
+          this.readOnlyReason = 'The document contains invalid JSON. It was opened read-only.';
+          this.lastValidText = undefined;
+        }
+      }
+    }
+
+    this.persistence = new Persistence(document, () => serializeDocument(this.model));
+    this.disposables.push(
+      vscode.workspace.onDidChangeTextDocument((event) => this.onDocumentChanged(event)),
+      vscode.workspace.onDidSaveTextDocument((saved) => {
+        if (saved.uri.toString() === this.uri.toString()) {
+          this.broadcastStatuses();
+        }
+      }),
+    );
+    this.rebuildStatuses();
+    this.rebuildQueue();
+  }
+
+  static async create(
+    context: vscode.ExtensionContext,
+    document: vscode.TextDocument,
+    onActive: (session: DocumentSession) => void,
+  ): Promise<DocumentSession> {
+    const settings = readSettings();
+    const apiKey = await getApiKey(context.secrets);
+    const session = new DocumentSession(context, document, settings, apiKey, onActive);
+    if (session.model.blocks.length > 0 && document.getText().trim().length === 0) {
+      session.persistence.schedule();
+    }
+    return session;
+  }
+
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  get title(): string {
+    return this.model.meta.title;
+  }
+
+  get providerState(): ProviderState {
+    const configured = isProviderConfigured(this.settings.provider, this.apiKey);
+    const circuit = this.queue?.circuitState;
+    return {
+      configured,
+      kind: this.settings.provider.kind,
+      paused: circuit?.paused ?? false,
+      ...(circuit?.reason ? { reason: circuit.reason } : {}),
+      hasApiKey: !!this.apiKey,
+    };
+  }
+
+  get settingsView(): SettingsView {
+    const value = publicSettings(this.settings);
+    return {
+      provider: value.provider,
+      translation: value.translation,
+      ui: value.ui,
+    };
+  }
+
+  setActive(): void {
+    this.onActive(this);
+  }
+
+  addWebview(webview: vscode.Webview): void {
+    this.views.set(webview, { id: this.nextViewId++, webview });
+    this.sendInit(webview);
+    this.setActive();
+  }
+
+  removeWebview(webview: vscode.Webview): void {
+    this.views.delete(webview);
+  }
+
+  get hasViews(): boolean {
+    return this.views.size > 0;
+  }
+
+  async flush(): Promise<void> {
+    await this.persistence.flush();
+  }
+
+  retranslateDocument(): void {
+    this.retranslateAll();
+  }
+
+  noteExternalReason(reason: 'undo' | 'redo'): void {
+    this.pendingExternalReason = reason;
+    setTimeout(() => {
+      if (this.pendingExternalReason === reason) {
+        this.pendingExternalReason = undefined;
+      }
+    }, 2000);
+  }
+
+  openSettingsPanel(): void {
+    for (const view of this.views.values()) {
+      this.post(view.webview, { type: 'openSettings' });
+    }
+  }
+
+  resumeTranslation(): void {
+    this.queue?.resume();
+    this.broadcastStatuses();
+  }
+
+  async reloadSettings(): Promise<void> {
+    this.settings = readSettings();
+    this.apiKey = await getApiKey(this.context.secrets);
+    this.rebuildQueue();
+    this.rebuildStatuses();
+    this.broadcastConfig();
+    this.broadcastStatuses();
+  }
+
+  handleMessage(webview: vscode.Webview, message: WebviewMessage): void {
+    this.setActive();
+    switch (message.type) {
+      case 'ready':
+      case 'requestState':
+        this.sendInit(webview);
+        return;
+      case 'edit':
+        this.applyEdits(webview, message.ops, message.docRevision, message.lang);
+        return;
+      case 'command':
+        if (message.command === 'undo') {
+          void performUndo(this);
+        } else {
+          void performRedo(this);
+        }
+        return;
+      case 'retranslate':
+        if (message.all) {
+          this.retranslateAll();
+        } else if (message.unitIds) {
+          for (const unitId of message.unitIds) {
+            this.retranslateUnit(unitId, message.sourceLang, true);
+          }
+        }
+        return;
+      case 'setLanguages':
+        void this.setLanguages(message.primaryLang, message.secondaryLang);
+        return;
+      case 'settings':
+        void this.saveSettings(message.provider, message.apiKey, message.translation, message.ui);
+        return;
+      case 'testProvider':
+        void this.testProvider(webview, message.provider, message.apiKey);
+        return;
+      case 'resume':
+        this.queue?.resume();
+        this.broadcastStatuses();
+        return;
+      case 'revert':
+        void this.revert();
+        return;
+      case 'openAsText':
+        void vscode.commands.executeCommand('vscode.openWith', this.uri, 'default');
+        return;
+      case 'focusBlock':
+        this.focusedUnitId = message.unitId;
+        this.queue?.setPriority(message.unitId, message.targetLang, 10);
+        return;
+      case 'copySource':
+        void this.copySource(webview, message.unitId, message.lang);
+        return;
+      case 'dismissBanner':
+        return;
+      default:
+        return;
+    }
+  }
+
+  private rebuildQueue(): void {
+    this.queue?.dispose();
+    this.runtime.clear();
+    this.translator = createTranslator(this.settings.provider, this.apiKey);
+    if (!this.translator) {
+      this.queue = null;
+      return;
+    }
+    this.queue = new TranslationQueue({
+      translator: this.translator,
+      maxConcurrency: this.settings.translation.maxConcurrency,
+      timeoutMs: this.settings.provider.timeoutMs,
+      debounceMs: this.settings.translation.debounceMs,
+      retryCount: this.settings.translation.retryCount,
+      providerFingerprint: this.translator.id,
+      onStatus: (unitId, targetLang, status, error) => {
+        this.onQueueStatus(unitId, targetLang, status, error);
+      },
+      onResult: (prepared, result, taskId) => {
+        this.applyTranslationResult(prepared, result, taskId);
+      },
+      onError: (unitId, targetLang, error) => {
+        logError(`Translation failed for ${unitId} -> ${targetLang}`, error);
+      },
+      onCircuitChange: () => {
+        this.broadcastStatuses();
+      },
+    });
+  }
+
+  private onQueueStatus(
+    unitId: string,
+    targetLang: string,
+    status: QueueStatus,
+    error?: TranslationError,
+  ): void {
+    const key = this.runtimeKey(unitId, targetLang);
+    if (status === 'done') {
+      this.runtime.delete(key);
+    } else if (status === 'error') {
+      this.runtime.set(key, { status: 'error', ...(error ? { error: error.code } : {}) });
+    } else {
+      this.runtime.set(key, { status });
+    }
+    this.rebuildStatuses();
+    this.broadcastStatuses();
+  }
+
+  private runtimeKey(unitId: string, targetLang: string): string {
+    return `${unitId}|${targetLang}`;
+  }
+
+  private runtimeForUnit(unitId: string): RuntimeBlockState | undefined {
+    const primary = this.model.meta.primaryLang;
+    const secondary = this.model.meta.secondaryLang;
+    const states = [
+      this.runtime.get(this.runtimeKey(unitId, primary)),
+      this.runtime.get(this.runtimeKey(unitId, secondary)),
+    ].filter((state): state is RuntimeBlockState => state !== undefined);
+    if (states.some((state) => state.status === 'error')) {
+      return states.find((state) => state.status === 'error');
+    }
+    if (states.some((state) => state.status === 'translating')) {
+      return states.find((state) => state.status === 'translating');
+    }
+    if (states.some((state) => state.status === 'pending')) {
+      return states.find((state) => state.status === 'pending');
+    }
+    return undefined;
+  }
+
+  private rebuildStatuses(): void {
+    this.statuses.clear();
+    this.errors.clear();
+    const primary = this.model.meta.primaryLang;
+    const secondary = this.model.meta.secondaryLang;
+    const units = collectUnits(this.model);
+
+    for (const unit of units) {
+      const runtime = this.runtimeForUnit(unit.id);
+      if (runtime?.status === 'error' && runtime.error) {
+        this.errors.set(unit.id, runtime.error);
+      }
+      if (unit.kind === 'table') {
+        let worst: BlockStatus = 'synced';
+        for (const blockId of unit.blockIds) {
+          const node = this.findBlock(blockId);
+          if (!node || !isLeafBlock(node)) {
+            continue;
+          }
+          const status = deriveStatus(node, primary, secondary, runtime);
+          this.statuses.set(blockId, status);
+          if (STATUS_WORST[status] < STATUS_WORST[worst]) {
+            worst = status;
+          }
+        }
+        this.statuses.set(unit.id, worst);
+        if (runtime?.status === 'error' && runtime.error) {
+          this.errors.set(unit.id, runtime.error);
+        }
+        continue;
+      }
+      if (unit.kind === 'image-alt') {
+        const node = this.findBlock(unit.id);
+        if (node?.type === 'image') {
+          this.statuses.set(unit.id, this.deriveImageStatus(node, primary, secondary, runtime));
+          if (runtime?.status === 'error' && runtime.error) {
+            this.errors.set(unit.id, runtime.error);
+          }
+        }
+        continue;
+      }
+      const node = this.findBlock(unit.id);
+      if (node && isLeafBlock(node)) {
+        this.statuses.set(unit.id, deriveStatus(node, primary, secondary, runtime));
+        if (runtime?.status === 'error' && runtime.error) {
+          this.errors.set(unit.id, runtime.error);
+        }
+      }
+    }
+  }
+
+  private deriveImageStatus(
+    image: ImageBlock,
+    primary: LangCode,
+    secondary: LangCode,
+    runtime: RuntimeBlockState | undefined,
+  ): BlockStatus {
+    if (runtime?.status === 'error') {
+      return 'error';
+    }
+    if (runtime?.status === 'translating') {
+      return 'translating';
+    }
+    if (runtime?.status === 'pending') {
+      return 'pending';
+    }
+    const primarySlot = image.alt[primary];
+    const secondarySlot = image.alt[secondary];
+    const primaryEmpty = !primarySlot || primarySlot.text.trim().length === 0;
+    const secondaryEmpty = !secondarySlot || secondarySlot.text.trim().length === 0;
+    if (primaryEmpty && secondaryEmpty) {
+      return 'empty';
+    }
+    const primaryLinked =
+      primarySlot?.derivedFrom?.lang === secondary && primarySlot.derivedFrom.revision === (secondarySlot?.revision ?? -1);
+    const secondaryLinked =
+      secondarySlot?.derivedFrom?.lang === primary && secondarySlot.derivedFrom.revision === (primarySlot?.revision ?? -1);
+    if (primaryLinked || secondaryLinked) {
+      return 'synced';
+    }
+    return primarySlot?.origin === 'user' || secondarySlot?.origin === 'user' ? 'manual' : 'outdated';
+  }
+
+  private findBlock(id: string): BlockNode | undefined {
+    let found: BlockNode | undefined;
+    walkBlocks(this.model.blocks, (node) => {
+      if (node.id === id) {
+        found = node;
+      }
+    });
+    return found;
+  }
+
+  private findTableIdForCell(blockId: string): string | undefined {
+    let tableId: string | undefined;
+    const visit = (nodes: BlockNode[]) => {
+      for (const node of nodes) {
+        if (node.type === 'table') {
+          for (const row of node.children) {
+            if ('children' in row) {
+              for (const cell of row.children) {
+                if (cell.id === blockId) {
+                  tableId = node.id;
+                }
+              }
+            }
+          }
+        }
+        if ('children' in node) {
+          visit(node.children);
+        }
+      }
+    };
+    visit(this.model.blocks);
+    return tableId;
+  }
+
+  private unitIdForBlock(blockId: string): string {
+    return this.findTableIdForCell(blockId) ?? blockId;
+  }
+
+  private applyEdits(webview: vscode.Webview, ops: EditOp[], docRevision: number, lang: LangCode): void {
+    if (this.readOnly || this.invalid) {
+      this.sendInit(webview);
+      return;
+    }
+    if (docRevision !== this.docRevision) {
+      this.sendStateTo(webview, 'conflict');
+      return;
+    }
+    for (const op of ops) {
+      if (op.kind === 'content' && op.lang !== this.model.meta.primaryLang && op.lang !== this.model.meta.secondaryLang) {
+        this.toast(webview, 'error', 'Edit targets a language that is not configured for this document.');
+        this.sendInit(webview);
+        return;
+      }
+    }
+
+    let result: ApplyResult;
+    try {
+      result = applyEditBatch(this.model, ops, {
+        primaryLang: this.model.meta.primaryLang,
+        secondaryLang: this.model.meta.secondaryLang,
+      });
+    } catch (error) {
+      logError('Applying webview edit batch failed.', error);
+      this.sendInit(webview);
+      return;
+    }
+
+    if (result.accepted === 0) {
+      const rejectedIds = [...new Set(result.rejected.map((entry) => ('blockId' in entry.op ? entry.op.blockId : '')))].filter(Boolean);
+      const ack: AckMessage = { type: 'ack', docRevision: this.docRevision, rejected: rejectedIds };
+      this.post(webview, ack);
+      const structuralRejection = result.rejected.some((entry) => entry.op.kind !== 'content');
+      if (structuralRejection) {
+        this.sendStateTo(webview, 'conflict');
+      } else {
+        const blocks = rejectedIds
+          .map((id) => this.findBlock(id))
+          .filter((node): node is BlockNode => node !== undefined);
+        if (blocks.length > 0) {
+          this.post(webview, this.blockUpdate(blocks, [lang], 'conflict'));
+        }
+      }
+      this.broadcastStatuses();
+      return;
+    }
+
+    this.model = result.model;
+    this.model.meta.updatedAt = new Date().toISOString();
+    this.docRevision += 1;
+    this.persistence.schedule();
+    this.rebuildStatuses();
+
+    if (result.structural) {
+      for (const view of this.views.values()) {
+        if (view.webview === webview) {
+          this.post(view.webview, this.stateMessage('structural', lang));
+        } else {
+          this.post(view.webview, this.stateMessage('structural'));
+        }
+      }
+    } else {
+      const blocks = this.blocksForContentChanges(result.contentChanges);
+      const langs = [...new Set(result.contentChanges.flatMap((change) => change.changedLangs))];
+      const mirrorLangs = [...new Set(result.contentChanges.filter((change) => change.mirrored).map((change) => change.targetLang))];
+      for (const view of this.views.values()) {
+        if (view.webview === webview) {
+          if (mirrorLangs.length > 0) {
+            this.post(view.webview, this.blockUpdate(blocks, mirrorLangs, 'mirror'));
+          }
+        } else {
+          this.post(view.webview, this.blockUpdate(blocks, langs, 'remote'));
+        }
+      }
+    }
+
+    this.post(webview, { type: 'ack', docRevision: this.docRevision, rejected: [] } satisfies AckMessage);
+    this.broadcastStatuses();
+
+    if (this.settings.translation.autoTranslate && this.translator) {
+      for (const change of result.contentChanges) {
+        this.enqueueForContentChange(change);
+      }
+    }
+  }
+
+  private blocksForContentChanges(changes: ContentChange[]): BlockNode[] {
+    const ids = [...new Set(changes.map((change) => change.blockId))];
+    return ids
+      .map((id) => this.findBlock(id))
+      .filter((node): node is BlockNode => node !== undefined);
+  }
+
+  private enqueueForContentChange(change: ContentChange): void {
+    if (change.sourceEmpty) {
+      return;
+    }
+    const unitId = this.unitIdForBlock(change.blockId);
+    const editedKey = this.runtimeKey(unitId, change.lang);
+    this.queue?.cancel(unitId, change.lang);
+    this.latestTask.set(editedKey, -1);
+    this.invalidRetries.delete(editedKey);
+    this.invalidRetries.delete(this.runtimeKey(unitId, otherLang(this.model, change.lang)));
+    this.enqueueTranslation(unitId, change.lang, false);
+  }
+
+  private unitAutoWritable(unitId: string, targetLang: LangCode): boolean {
+    const unit = findUnit(this.model, unitId);
+    if (!unit) {
+      return false;
+    }
+    for (const blockId of unit.blockIds) {
+      const node = this.findBlock(blockId);
+      if (!node) {
+        return false;
+      }
+      if (node.type === 'image') {
+        const target = node.alt[targetLang];
+        if (target && target.derivedFrom === null && target.origin === 'user' && target.text.trim().length > 0) {
+          return false;
+        }
+      } else if (isLeafBlock(node)) {
+        if (!canAutoTranslate(node, targetLang)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  private enqueueTranslation(
+    unitId: string,
+    sourceLang: LangCode,
+    force: boolean,
+    correction?: string,
+  ): void {
+    if (!this.translator || !this.queue) {
+      return;
+    }
+    const unit = findUnit(this.model, unitId);
+    if (!unit) {
+      return;
+    }
+    const targetLang = otherLang(this.model, sourceLang);
+    if (!force && !this.unitAutoWritable(unitId, targetLang)) {
+      return;
+    }
+    const source = unitSourceText(this.model, unit, sourceLang);
+    if (!source || source.trim().length === 0) {
+      return;
+    }
+    if (isTooLarge(source)) {
+      this.runtime.set(this.runtimeKey(unitId, targetLang), { status: 'error', error: 'too_large' });
+      this.rebuildStatuses();
+      this.broadcastStatuses();
+      return;
+    }
+    const key = this.runtimeKey(unitId, targetLang);
+    const seq = this.queue.enqueue({
+      unitId,
+      targetLang,
+      priority: this.focusedUnitId === unitId ? 10 : 0,
+      build: () =>
+        buildPreparedRequest(
+          this.model,
+          unitId,
+          sourceLang,
+          targetLang,
+          this.settings.translation.contextBlocks,
+          correction,
+        ),
+    });
+    this.latestTask.set(key, seq);
+  }
+
+  private applyTranslationResult(prepared: PreparedRequest, result: TranslationResult, taskId: number): void {
+    if (this.disposed) {
+      return;
+    }
+    const targetLang = prepared.request.targetLang;
+    const key = this.runtimeKey(prepared.unit.id, targetLang);
+    const failure = checkGuard({
+      model: this.model,
+      prepared,
+      alive: !this.disposed,
+      currentTaskId: taskId,
+      latestTaskId: this.latestTask.get(key) ?? -1,
+    });
+    if (failure) {
+      logInfo(`Translation result dropped for ${key}: ${failure}`);
+      return;
+    }
+
+    const validation = validateUnitOutput(this.model, prepared, result.target);
+    if (!validation.ok || !validation.value) {
+      const retries = this.invalidRetries.get(key) ?? 0;
+      if (retries < 1) {
+        this.invalidRetries.set(key, retries + 1);
+        logInfo(`Retrying ${key} after invalid output: ${validation.reason ?? 'unknown'}`);
+        this.enqueueTranslation(
+          prepared.unit.id,
+          prepared.request.sourceLang,
+          true,
+          validation.reason ?? 'structure mismatch',
+        );
+      } else {
+        this.invalidRetries.delete(key);
+        this.runtime.set(key, { status: 'error', error: 'invalid_output' });
+        this.rebuildStatuses();
+        this.broadcastStatuses();
+      }
+      return;
+    }
+
+    this.invalidRetries.delete(key);
+    const applied = applyValidatedTranslation(this.model, prepared, validation.value);
+    this.model = applied.model;
+    this.model.meta.updatedAt = new Date().toISOString();
+    this.docRevision += 1;
+    this.persistence.schedule();
+    this.rebuildStatuses();
+    const update = this.blockUpdate(applied.changedBlocks, [targetLang], 'translation');
+    for (const view of this.views.values()) {
+      this.post(view.webview, update);
+    }
+    this.broadcastStatuses();
+  }
+
+  private chooseSourceLang(unitId: string, preferred?: LangCode): LangCode {
+    const primary = this.model.meta.primaryLang;
+    const secondary = this.model.meta.secondaryLang;
+    if (preferred === primary || preferred === secondary) {
+      return preferred;
+    }
+    const unit = findUnit(this.model, unitId);
+    if (!unit) {
+      return primary;
+    }
+    const primarySource = unitSourceText(this.model, unit, primary);
+    const secondarySource = unitSourceText(this.model, unit, secondary);
+    if (primarySource && primarySource.trim() && (!secondarySource || !secondarySource.trim())) {
+      return primary;
+    }
+    if (secondarySource && secondarySource.trim() && (!primarySource || !primarySource.trim())) {
+      return secondary;
+    }
+    return primary;
+  }
+
+  private retranslateUnit(unitId: string, sourceLang?: LangCode, force = true): void {
+    const resolved = findUnit(this.model, unitId) ? unitId : this.findTableIdForCell(unitId);
+    if (!resolved) {
+      return;
+    }
+    const lang = this.chooseSourceLang(resolved, sourceLang);
+    this.enqueueTranslation(resolved, lang, force);
+  }
+
+  private retranslateAll(): void {
+    const primary = this.model.meta.primaryLang;
+    const secondary = this.model.meta.secondaryLang;
+    for (const unit of collectUnits(this.model)) {
+      const primarySource = unitSourceText(this.model, unit, primary);
+      const secondarySource = unitSourceText(this.model, unit, secondary);
+      if (primarySource && primarySource.trim()) {
+        this.enqueueTranslation(unit.id, primary, true);
+      } else if (secondarySource && secondarySource.trim()) {
+        this.enqueueTranslation(unit.id, secondary, true);
+      }
+    }
+  }
+
+  private async setLanguages(primaryLang?: LangCode, secondaryLang?: LangCode): Promise<void> {
+    const nextPrimary = primaryLang?.trim() || this.model.meta.primaryLang;
+    const nextSecondary = secondaryLang?.trim() || this.model.meta.secondaryLang;
+    if (nextPrimary === nextSecondary) {
+      this.toastToAll('warning', 'The two panes must use different languages.');
+      return;
+    }
+    if (nextPrimary === this.model.meta.primaryLang && nextSecondary === this.model.meta.secondaryLang) {
+      return;
+    }
+    this.model.meta.primaryLang = nextPrimary;
+    this.model.meta.secondaryLang = nextSecondary;
+    this.model.meta.updatedAt = new Date().toISOString();
+    this.docRevision += 1;
+    this.persistence.schedule();
+    this.rebuildStatuses();
+    for (const view of this.views.values()) {
+      this.post(view.webview, this.stateMessage('language'));
+    }
+    this.retranslateAll();
+  }
+
+  private async saveSettings(
+    provider?: import('./protocol').ProviderForm,
+    apiKey?: string,
+    translation?: Partial<import('./protocol').TranslationSettingsView>,
+    ui?: Partial<SettingsView['ui']>,
+  ): Promise<void> {
+    try {
+      if (provider) {
+        await saveProviderSettings(provider);
+      }
+      if (apiKey !== undefined) {
+        await setApiKey(this.context.secrets, apiKey);
+      }
+      const values: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(ui ?? {})) {
+        values[`ui.${key}`] = value;
+      }
+      if (translation) {
+        for (const [key, value] of Object.entries(translation)) {
+          values[`translation.${key}`] = value;
+        }
+      }
+      if (Object.keys(values).length > 0) {
+        await saveUiSettings(values);
+      }
+      await this.reloadSettings();
+      this.toastToAll('info', 'Bilingual Editor settings saved.');
+    } catch (error) {
+      logError('Saving settings failed.', error);
+      this.toastToAll('error', 'Failed to save Bilingual Editor settings.');
+    }
+  }
+
+  private async testProvider(
+    webview: vscode.Webview,
+    provider: import('./protocol').ProviderForm,
+    apiKeyInput?: string,
+  ): Promise<void> {
+    const key = apiKeyInput !== undefined ? apiKeyInput : this.apiKey;
+    const config = {
+      ...this.settings.provider,
+      ...provider,
+    };
+    const translator = createTranslator(config, key || undefined);
+    if (!translator) {
+      this.post(webview, { type: 'testResult', ok: false, message: 'Provider is not configured.' });
+      return;
+    }
+    const source = 'Hello, world.';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), Math.max(5000, config.timeoutMs));
+    try {
+      const result = await translator.translate(
+        {
+          unit: { id: 'connection-test', kind: 'leaf', blockIds: ['connection-test'], blockType: 'paragraph' },
+          sourceLang: this.model.meta.primaryLang,
+          targetLang: this.model.meta.secondaryLang,
+          source,
+          sourceRevision: 1,
+          sourceHash: sha256(source),
+          context: { title: 'Connection test', before: [], after: [] },
+        },
+        controller.signal,
+      );
+      this.post(webview, {
+        type: 'testResult',
+        ok: true,
+        message: `Connection OK in ${result.latencyMs} ms.`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.post(webview, { type: 'testResult', ok: false, message });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private async revert(): Promise<void> {
+    if (!this.lastValidText) {
+      this.toastToAll('warning', 'There is no last valid state to restore.');
+      return;
+    }
+    await this.persistence.forceApply(this.lastValidText);
+    try {
+      this.model = parseText(this.lastValidText);
+      this.invalid = false;
+      this.readOnly = false;
+      this.readOnlyReason = undefined;
+      this.docRevision += 1;
+      this.rebuildStatuses();
+      for (const view of this.views.values()) {
+        this.post(view.webview, this.stateMessage('revert'));
+      }
+      this.broadcastStatuses();
+    } catch (error) {
+      logError('Reverting to last valid state failed.', error);
+    }
+  }
+
+  private async copySource(webview: vscode.Webview, unitId: string, lang: LangCode): Promise<void> {
+    const resolved = findUnit(this.model, unitId) ? unitId : this.findTableIdForCell(unitId);
+    const unit = resolved ? findUnit(this.model, resolved) : undefined;
+    const source = unit ? unitSourceText(this.model, unit, lang) : null;
+    if (!source) {
+      return;
+    }
+    await vscode.env.clipboard.writeText(source);
+    this.toast(webview, 'info', 'Source text copied.');
+  }
+
+  private onDocumentChanged(event: vscode.TextDocumentChangeEvent): void {
+    if (this.disposed || event.document.uri.toString() !== this.uri.toString()) {
+      return;
+    }
+    const text = event.document.getText();
+    if (this.persistence.isOwnChange(text)) {
+      return;
+    }
+    this.adoptExternalText(text);
+  }
+
+  private adoptExternalText(text: string): void {
+    if (text.trim().length === 0) {
+      return;
+    }
+    try {
+      const next = migrate(JSON.parse(text));
+      const reason: StateReason = this.pendingExternalReason ?? 'external';
+      this.pendingExternalReason = undefined;
+      this.model = next;
+      this.lastValidText = text;
+      this.persistence.acceptExternalText(text);
+      const wasInvalid = this.invalid;
+      this.invalid = false;
+      this.readOnly = false;
+      this.readOnlyReason = undefined;
+      this.unsupportedVersion = false;
+      this.docRevision += 1;
+      this.rebuildStatuses();
+      for (const view of this.views.values()) {
+        this.post(view.webview, this.stateMessage(reason));
+      }
+      this.broadcastStatuses();
+      if (wasInvalid) {
+        this.toastToAll('info', 'The document is valid again.');
+      }
+      if (reason === 'undo' && this.settings.translation.retranslateAfterUndo) {
+        this.retranslateAll();
+      }
+    } catch (error) {
+      if (error instanceof UnsupportedVersionError) {
+        this.setInvalid(error.message, false);
+      } else if (error instanceof InvalidDocumentError || error instanceof SyntaxError) {
+        this.setInvalid('The document contains invalid JSON.', !!this.lastValidText);
+      } else {
+        this.setInvalid(error instanceof Error ? error.message : 'Invalid document.', !!this.lastValidText);
+      }
+    }
+  }
+
+  private setInvalid(message: string, canRevert: boolean): void {
+    this.invalid = true;
+    this.readOnly = true;
+    this.readOnlyReason = message;
+    for (const view of this.views.values()) {
+      this.post(view.webview, {
+        type: 'invalid',
+        invalid: true,
+        message,
+        canRevert,
+      });
+    }
+  }
+
+  private sendInit(webview: vscode.Webview): void {
+    const message: InitMessage = {
+      type: 'init',
+      document: this.model,
+      docRevision: this.docRevision,
+      statuses: Object.fromEntries(this.statuses),
+      errors: Object.fromEntries(this.errors),
+      dirty: this.document.isDirty,
+      invalid: this.invalid,
+      readOnly: this.readOnly,
+      ...(this.readOnlyReason ? { readOnlyReason: this.readOnlyReason } : {}),
+      canRevert: !!this.lastValidText,
+      provider: this.providerState,
+      settings: this.settingsView,
+      queue: this.queueState(),
+    };
+    this.post(webview, message);
+  }
+
+  private sendStateTo(webview: vscode.Webview, reason: StateReason, skipLang?: LangCode): void {
+    this.post(webview, this.stateMessage(reason, skipLang));
+  }
+
+  private stateMessage(reason: StateReason, skipLang?: LangCode): HostMessage {
+    return {
+      type: 'state',
+      document: this.model,
+      docRevision: this.docRevision,
+      reason,
+      ...(skipLang ? { skipLang } : {}),
+      statuses: Object.fromEntries(this.statuses),
+      errors: Object.fromEntries(this.errors),
+      dirty: this.document.isDirty,
+      invalid: this.invalid,
+      readOnly: this.readOnly,
+      ...(this.readOnlyReason ? { readOnlyReason: this.readOnlyReason } : {}),
+      canRevert: !!this.lastValidText,
+      provider: this.providerState,
+      settings: this.settingsView,
+      queue: this.queueState(),
+    };
+  }
+
+  private blockUpdate(
+    blocks: BlockNode[],
+    langs: LangCode[],
+    reason: BlockUpdateMessage['reason'],
+  ): BlockUpdateMessage {
+    return {
+      type: 'blockUpdate',
+      blocks,
+      docRevision: this.docRevision,
+      langs,
+      reason,
+      statuses: Object.fromEntries(this.statuses),
+      errors: Object.fromEntries(this.errors),
+    };
+  }
+
+  private queueState(): { running: number; maxConcurrency: number; pending: number } {
+    return {
+      running: this.queue?.runningCount ?? 0,
+      maxConcurrency: this.settings.translation.maxConcurrency,
+      pending: this.queue?.pendingCount ?? 0,
+    };
+  }
+
+  private broadcastStatuses(): void {
+    const message: HostMessage = {
+      type: 'status',
+      statuses: Object.fromEntries(this.statuses),
+      errors: Object.fromEntries(this.errors),
+      dirty: this.document.isDirty,
+      provider: this.providerState,
+      queue: this.queueState(),
+    };
+    for (const view of this.views.values()) {
+      this.post(view.webview, message);
+    }
+  }
+
+  private broadcastConfig(): void {
+    for (const view of this.views.values()) {
+      this.post(view.webview, {
+        type: 'config',
+        settings: this.settingsView,
+        provider: this.providerState,
+      });
+    }
+  }
+
+  private post(webview: vscode.Webview, message: HostMessage): void {
+    if (this.disposed) {
+      return;
+    }
+    void webview.postMessage(message);
+  }
+
+  private toast(webview: vscode.Webview, level: 'info' | 'warning' | 'error', message: string): void {
+    this.post(webview, { type: 'toast', level, message });
+  }
+
+  private toastToAll(level: 'info' | 'warning' | 'error', message: string): void {
+    for (const view of this.views.values()) {
+      this.toast(view.webview, level, message);
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    this.queue?.dispose();
+    this.persistence.dispose();
+    for (const disposable of this.disposables) {
+      disposable.dispose();
+    }
+    this.views.clear();
+  }
+}

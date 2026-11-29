@@ -1,0 +1,275 @@
+import type { BlockNode, BilingualDocument, ImageBlock, InlineNode, LeafBlock, TextSlot } from '../document/model';
+import { isLeafBlock } from '../document/model';
+import { walkBlocks } from '../document/ids';
+import { inlineToMarkdown } from '../document/inline/toMarkdown';
+import { validateInlineTranslation } from '../document/inline/validate';
+import { cloneModel } from '../document/serialize';
+import type { PreparedRequest } from './translator';
+import { findUnit, parseTableMarkdown, sha256, tableToMarkdown, unitSourceText } from './units';
+
+export interface GuardInput {
+  model: BilingualDocument;
+  prepared: PreparedRequest;
+  alive: boolean;
+  currentTaskId: number;
+  latestTaskId: number;
+}
+
+export type GuardFailure =
+  | 'session-disposed'
+  | 'unit-missing'
+  | 'source-revision-mismatch'
+  | 'source-hash-mismatch'
+  | 'target-takeover'
+  | 'superseded';
+
+export function checkGuard(input: GuardInput): GuardFailure | null {
+  if (!input.alive) {
+    return 'session-disposed';
+  }
+  if (input.currentTaskId !== input.latestTaskId) {
+    return 'superseded';
+  }
+  const unit = findUnit(input.model, input.prepared.unit.id);
+  if (!unit || unit.kind !== input.prepared.unit.kind || unit.blockIds.length !== input.prepared.unit.blockIds.length) {
+    return 'unit-missing';
+  }
+  if (!unit.blockIds.every((id, index) => id === input.prepared.unit.blockIds[index])) {
+    return 'unit-missing';
+  }
+
+  const nodes = input.prepared.unit.blockIds
+    .map((id) => findNode(input.model, id))
+    .filter((node): node is BlockNode => node !== undefined);
+  if (nodes.length !== input.prepared.unit.blockIds.length) {
+    return 'unit-missing';
+  }
+
+  const sourceRevisions: number[] = [];
+  const targetRevisions: number[] = [];
+  for (const node of nodes) {
+    if (node.type === 'image') {
+      sourceRevisions.push(node.alt[input.prepared.request.sourceLang]?.revision ?? 0);
+      targetRevisions.push(node.alt[input.prepared.request.targetLang]?.revision ?? 0);
+    } else if (isLeafBlock(node)) {
+      sourceRevisions.push(node.langs[input.prepared.request.sourceLang]?.revision ?? 0);
+      targetRevisions.push(node.langs[input.prepared.request.targetLang]?.revision ?? 0);
+    }
+  }
+  if (!sameArray(sourceRevisions, input.prepared.sourceRevisions)) {
+    return 'source-revision-mismatch';
+  }
+  if (!sameArray(targetRevisions, input.prepared.targetRevisions)) {
+    return 'target-takeover';
+  }
+
+  const currentSource = unitSourceText(input.model, unit, input.prepared.request.sourceLang);
+  if (currentSource === null || sha256(currentSource) !== input.prepared.request.sourceHash) {
+    return 'source-hash-mismatch';
+  }
+  return null;
+}
+
+function sameArray(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function findNode(model: BilingualDocument, id: string): BlockNode | undefined {
+  let found: BlockNode | undefined;
+  walkBlocks(model.blocks, (node) => {
+    if (node.id === id) {
+      found = node;
+    }
+  });
+  return found;
+}
+
+export type ValidatedOutput =
+  | { kind: 'inline'; nodes: InlineNode[] }
+  | { kind: 'table'; rows: InlineNode[][][] }
+  | { kind: 'text'; text: string };
+
+export interface OutputValidation {
+  ok: boolean;
+  reason?: string;
+  value?: ValidatedOutput;
+}
+
+export function validateUnitOutput(
+  model: BilingualDocument,
+  prepared: PreparedRequest,
+  output: string,
+): OutputValidation {
+  if (prepared.unit.kind === 'image-alt') {
+    const trimmed = output.trim();
+    if (!trimmed) {
+      return { ok: false, reason: 'empty-output' };
+    }
+    if (/^```/.test(trimmed)) {
+      return { ok: false, reason: 'fenced-output' };
+    }
+    const source = findNode(model, prepared.unit.id);
+    const sourceText = source?.type === 'image' ? source.alt[prepared.request.sourceLang]?.text ?? '' : '';
+    if (sourceText.length > 0 && (trimmed.length > sourceText.length * 4 || trimmed.length < sourceText.length * 0.25)) {
+      return { ok: false, reason: 'length-mismatch' };
+    }
+    return { ok: true, value: { kind: 'text', text: trimmed } };
+  }
+
+  if (prepared.unit.kind === 'table') {
+    const table = findNode(model, prepared.unit.id);
+    if (!table || table.type !== 'table') {
+      return { ok: false, reason: 'table-missing' };
+    }
+    const parsed = parseTableMarkdown(output);
+    if (!parsed) {
+      return { ok: false, reason: 'table-shape' };
+    }
+    const sourceRows = table.children.filter((row) => row.type === 'tableRow');
+    if (sourceRows.length !== parsed.rows.length) {
+      return { ok: false, reason: 'table-row-count' };
+    }
+    for (let rowIndex = 0; rowIndex < sourceRows.length; rowIndex += 1) {
+      const sourceRow = sourceRows[rowIndex];
+      const outputRow = parsed.rows[rowIndex];
+      if (!sourceRow || sourceRow.type !== 'tableRow' || !outputRow) {
+        return { ok: false, reason: 'table-shape' };
+      }
+      if (sourceRow.children.length !== outputRow.length) {
+        return { ok: false, reason: 'table-column-count' };
+      }
+      for (let column = 0; column < sourceRow.children.length; column += 1) {
+        const cell = sourceRow.children[column];
+        const outputCell = outputRow[column];
+        if (!cell || cell.type !== 'tableCell' || !outputCell) {
+          return { ok: false, reason: 'table-shape' };
+        }
+        const sourceContent = cell.langs[prepared.request.sourceLang]?.content ?? [];
+        if (sourceContent.length === 0) {
+          if (outputCell.length > 0) {
+            return { ok: false, reason: 'table-empty-cell' };
+          }
+          continue;
+        }
+        const cellValidation = validateInlineTranslation(sourceContent, inlineToMarkdown(outputCell));
+        if (!cellValidation.ok) {
+          return { ok: false, reason: cellValidation.reason ?? 'table-cell-invalid' };
+        }
+        outputRow[column] = cellValidation.nodes ?? [];
+      }
+    }
+    if (sourceRows.length === 0) {
+      return { ok: false, reason: 'table-empty' };
+    }
+    return { ok: true, value: { kind: 'table', rows: parsed.rows } };
+  }
+
+  const leaf = findNode(model, prepared.unit.id);
+  if (!leaf || !isLeafBlock(leaf)) {
+    return { ok: false, reason: 'leaf-missing' };
+  }
+  const source = leaf.langs[prepared.request.sourceLang]?.content ?? [];
+  const validation = validateInlineTranslation(source, output);
+  if (!validation.ok) {
+    return { ok: false, reason: validation.reason };
+  }
+  return { ok: true, value: { kind: 'inline', nodes: validation.nodes ?? [] } };
+}
+
+export interface ApplyTranslationResult {
+  model: BilingualDocument;
+  changedBlocks: BlockNode[];
+  targetLang: string;
+}
+
+export function applyValidatedTranslation(
+  model: BilingualDocument,
+  prepared: PreparedRequest,
+  value: ValidatedOutput,
+): ApplyTranslationResult {
+  const root = cloneModel(model);
+  const changed: BlockNode[] = [];
+  const targetLang = prepared.request.targetLang;
+
+  if (prepared.unit.kind === 'image-alt' && value.kind === 'text') {
+    for (const blockId of prepared.unit.blockIds) {
+      const node = findNode(root, blockId);
+      if (node?.type !== 'image') {
+        continue;
+      }
+      const existing = node.alt[targetLang];
+      node.alt[targetLang] = {
+        text: value.text,
+        revision: (existing?.revision ?? 0) + 1,
+        origin: 'ai',
+        derivedFrom: { lang: prepared.request.sourceLang, revision: prepared.sourceRevisions[0] ?? 0 },
+      };
+      changed.push(node);
+    }
+    return { model: root, changedBlocks: changed, targetLang };
+  }
+
+  if (prepared.unit.kind === 'table' && value.kind === 'table') {
+    const flat = value.rows.flat();
+    prepared.unit.blockIds.forEach((blockId, index) => {
+      const node = findNode(root, blockId);
+      if (!node || !isLeafBlock(node)) {
+        return;
+      }
+      const content = flat[index];
+      if (!content) {
+        return;
+      }
+      const existing = node.langs[targetLang];
+      node.langs[targetLang] = {
+        content,
+        revision: (existing?.revision ?? 0) + 1,
+        origin: 'ai',
+        derivedFrom: { lang: prepared.request.sourceLang, revision: prepared.sourceRevisions[index] ?? 0 },
+      };
+      changed.push(node);
+    });
+    return { model: root, changedBlocks: changed, targetLang };
+  }
+
+  if (prepared.unit.kind === 'leaf' && value.kind === 'inline') {
+    const node = findNode(root, prepared.unit.blockIds[0] ?? '');
+    if (node && isLeafBlock(node)) {
+      const existing = node.langs[targetLang];
+      node.langs[targetLang] = {
+        content: value.nodes,
+        revision: (existing?.revision ?? 0) + 1,
+        origin: 'ai',
+        derivedFrom: { lang: prepared.request.sourceLang, revision: prepared.sourceRevisions[0] ?? 0 },
+      };
+      changed.push(node);
+    }
+  }
+
+  return { model: root, changedBlocks: changed, targetLang };
+}
+
+export function sourceRevisionFor(
+  model: BilingualDocument,
+  node: BlockNode,
+  lang: string,
+): number {
+  if (node.type === 'image') {
+    return node.alt[lang]?.revision ?? 0;
+  }
+  return isLeafBlock(node) ? node.langs[lang]?.revision ?? 0 : 0;
+}
+
+export function targetRevisionFor(
+  model: BilingualDocument,
+  node: BlockNode,
+  lang: string,
+): number {
+  return sourceRevisionFor(model, node, lang);
+}
+
+export function textSlotValue(slot: TextSlot | undefined): string {
+  return slot?.text ?? '';
+}
+
+export type { ImageBlock, LeafBlock };

@@ -1,0 +1,186 @@
+# Bilingual Editor
+
+Side-by-side bilingual document editing with bidirectional AI translation, built as a VS Code custom editor.
+
+The editor opens a `*.bilingual.json` document as two synchronized panes, one per language. Both panes share one structure tree, so headings, lists, tables, images and code blocks can never drift apart. Editing a block in either pane marks the other side as stale and asks the configured provider to translate that block. Every block has a stable id and per-language revision, so late AI results cannot overwrite newer manual edits.
+
+## Features
+
+- Two synchronized panes over any BCP-47 language pair, with per-pane `lang` and `dir="auto"` rendering.
+- One authoritative JSON document with stable block ids, per-language revisions, origins and derivation links.
+- Bidirectional translation: edit either side to make it the source for the other side.
+- Native save, dirty state, Save As, hot exit, backup and undo because the custom editor edits the underlying `TextDocument`.
+- Deterministic, diff-friendly JSON with 2-space indentation, LF line endings, sorted keys and a trailing newline.
+- Headings, paragraphs, blockquotes, nested bullet/ordered lists, code blocks, horizontal rules, GFM tables, images and raw passthrough.
+- Markdown import and export that preserves the supported structure.
+- Configurable OpenAI-compatible provider, plus a deterministic mock provider for demos and tests.
+- Per-block status badges, retranslate, scroll sync, configuration panel, first-run banner and output channel.
+- Invalid JSON is never overwritten: the editor switches to a read-only state and offers to restore the last valid state.
+
+## Quick start
+
+1. Install the extension.
+2. Open the command palette and run **Bilingual Editor: New Document**, or open any `*.bilingual.json` file.
+3. To try translation without an API key, open **Settings** in the editor toolbar and choose the **Mock (no API key)** provider. The mock provider wraps text as `«text»` and prefixes each unit with the target language code.
+4. To use a real provider, choose **OpenAI-compatible**, enter a base URL such as `https://api.openai.com/v1`, a model name and an API key. The key is stored in VS Code SecretStorage and is never sent to the webview.
+
+Changing the secondary language asks for confirmation when translations would be needed. Existing language slots stay in the document; nothing is deleted.
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `Bilingual Editor: New Document` | Create a new `*.bilingual.json` document. |
+| `Bilingual Editor: Import Markdown` | Convert a Markdown file into a bilingual JSON document. |
+| `Bilingual Editor: Export Source Markdown` | Export the primary language to Markdown. |
+| `Bilingual Editor: Export Target Markdown` | Export the secondary language to Markdown. |
+| `Bilingual Editor: Retranslate Document` | Requeue every non-empty translation unit. |
+| `Bilingual Editor: Configure Provider` | Open the provider settings panel. |
+| `Bilingual Editor: Resume Translation` | Resume a queue paused by the circuit breaker. |
+| `Bilingual Editor: Show Logs` | Show the Bilingual Editor output channel. |
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `bilingualEditor.provider.kind` | `openai-compatible` | `openai-compatible` or `mock`. |
+| `bilingualEditor.provider.baseUrl` | `""` | API base URL, for example `https://api.openai.com/v1`. |
+| `bilingualEditor.provider.model` | `""` | Model name. Empty means not configured. |
+| `bilingualEditor.provider.temperature` | `0` | Sampling temperature. |
+| `bilingualEditor.provider.timeoutMs` | `30000` | Per-request timeout. |
+| `bilingualEditor.translation.autoTranslate` | `true` | Translate edited blocks automatically. |
+| `bilingualEditor.translation.debounceMs` | `300` | Per-block translation debounce. |
+| `bilingualEditor.translation.maxConcurrency` | `4` | Maximum concurrent requests. |
+| `bilingualEditor.translation.contextBlocks` | `2` | Source-language neighbours sent as context. |
+| `bilingualEditor.translation.retryCount` | `2` | Retries for retryable failures. |
+| `bilingualEditor.translation.retranslateAfterUndo` | `false` | Retranslate units that become outdated after undo. |
+| `bilingualEditor.ui.showBlockBadges` | `true` | Show status dots in the editor gutter. |
+| `bilingualEditor.mock.latencyMs` | `0` | Mock provider latency. |
+| `bilingualEditor.mock.failureRate` | `0` | Deterministic mock failure rate from 0 to 1. |
+| `bilingualEditor.debugLogContent` | `false` | Opt in to logging document content. Off by default. |
+
+The API key is stored under the SecretStorage key `bilingualEditor.apiKey`. It is never written to settings or logs.
+
+## Document format
+
+```json
+{
+  "version": 1,
+  "meta": {
+    "title": "Example",
+    "primaryLang": "en",
+    "secondaryLang": "zh-CN",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "blocks": [
+    {
+      "id": "b_AbCdEfGhIjKl",
+      "type": "paragraph",
+      "langs": {
+        "en": {
+          "content": [{ "type": "text", "text": "Hello." }],
+          "revision": 1,
+          "origin": "import",
+          "derivedFrom": null
+        },
+        "zh-CN": {
+          "content": [{ "type": "text", "text": "你好。" }],
+          "revision": 1,
+          "origin": "ai",
+          "derivedFrom": { "lang": "en", "revision": 1 }
+        }
+      }
+    }
+  ]
+}
+```
+
+`content: []` is a real empty paragraph. A missing language slot means "not translated yet". `derivedFrom` records which side and revision produced a slot. Container nodes (`blockquote`, lists, `table`, `tableRow`) store only `children`.
+
+## Translation behavior
+
+- A user edit of side S queues `S → other(S)` when the other side is empty or was derived from S. A side holding a manual translation is not overwritten automatically; use **Retranslate block** to force it.
+- Inline Markdown is translated as a unit. Links, inline code spans, images and hard breaks must keep their shape; the guard rejects output that changes them.
+- Tables are translated as one unit. Row and column counts must match, and each cell is validated independently.
+- Every result is checked against the session life, unit shape, source revision, source hash, target revision and the latest task for that unit. A failed check drops the result without touching the document.
+- Retryable failures (`rate_limit`, `timeout`, `network`) use exponential backoff. Authentication failures and three consecutive failures of the same class pause the queue; resume from the banner or command.
+- A response cache keyed by unit kind, source hash, language pair and provider avoids duplicate spend when text is toggled back and forth.
+- Units larger than 12,000 characters fail fast with `too_large`; content is never silently truncated.
+
+## Undo and persistence
+
+The custom editor edits the underlying `TextDocument`, so save, Save As, autosave, hot exit and backups use native VS Code behavior. Persistence writes a minimal replacement after a 300 ms debounce and flushes before save, undo, redo and export.
+
+Undo and redo are global, not per pane. A translation result is its own undo step: the first undo removes the AI text, the second removes the input that produced it. This is a consequence of using the native document history and is documented rather than hidden.
+
+## Markdown import and export
+
+Import parses GFM with remark, maps the supported subset to blocks, assigns stable ids and fills only the primary slot. The document title comes from the first heading, otherwise from the filename. Import never calls the provider.
+
+Export chooses the source or target language and writes deterministic Markdown with `-` bullets, `*` emphasis, fenced code blocks, ATX headings and GFM tables. Missing slots become empty paragraphs; raw blocks are emitted verbatim.
+
+Round-trip guarantees:
+
+- Model → JSON → model is exact.
+- Markdown → model → Markdown is structurally stable for the supported subset; whitespace and emphasis markers may normalize.
+- Translation never changes links, code, tables or lists.
+
+## Limitations
+
+- JSON is the only source of truth. Bilingual Markdown is not round-trippable.
+- One secondary language per document.
+- No collaboration, cloud sync, accounts, translation memory or terminology management.
+- Image assets are not copied; only `alt`/`title` text is translatable.
+- Inline math, footnotes and inline HTML are not modeled. Block-level unknown constructs are preserved as read-only raw blocks.
+- RTL languages render with correct `lang` and `dir` attributes; full bidi editing polish is out of scope for v1.
+- A file edited externally into invalid JSON keeps the last valid in-memory model and becomes read-only until it is fixed or reverted.
+- Undo granularity is the persistence debounce, not a single keystroke.
+
+## Development
+
+```bash
+npm install
+npm run build
+npm test
+npm run typecheck
+```
+
+Press `F5` to launch an Extension Development Host. Open `*.bilingual.json` or run the new-document command.
+
+Run the VS Code integration suite with:
+
+```bash
+npm run test:vscode
+```
+
+The unit suite covers the document model, patching, status derivation, serialization, migration, inline Markdown, Markdown import/export, units, guard, queue and providers. Integration tests cover extension activation, command registration, opening the custom editor, and external edits to the underlying document.
+
+### Project layout
+
+```text
+src/
+  document/      pure model, schema, patch, serialize, migration, inline and Markdown
+  translation/   units, queue, guard, prompts, providers, circuit breaker
+  editor/        custom editor provider, session, persistence, protocol
+  config/        settings and SecretStorage helpers
+webview/src/
+  editor/        Tiptap schema, block ids, model conversion, diff, remote patches
+  components/    panes, toolbar, badges, banners, settings, status bar
+  stores/        Zustand document and UI state
+tests/            Vitest unit tests and @vscode/test-electron integration suite
+```
+
+`src/document` and `src/translation` do not import `vscode`, so they are unit-testable in plain Node.
+
+## Security and privacy
+
+- Document content is sent only to the configured provider, only for units that need translation.
+- The webview receives a boolean "configured" flag, never the API key.
+- The webview uses a strict Content-Security-Policy with a script nonce and no remote resources.
+- Logs contain ids, hashes, lengths, timings and error codes. Content logging requires `bilingualEditor.debugLogContent`.
+- No telemetry.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,304 @@
+import { EditorContent, useEditor } from '@tiptap/react';
+import { useCallback, useEffect, useRef } from 'react';
+import type { Editor } from '@tiptap/core';
+import type { BilingualDocument, BlockNode, BlockStatus, TranslationErrorCode } from '../../../src/document/model';
+import { postMessage } from '../bridge/messages';
+import { useDocumentStore } from '../stores/documentStore';
+import { useUiStore } from '../stores/uiStore';
+import { createExtensions } from '../editor/extensions';
+import type { PMDocument } from '../editor/schema';
+import {
+  blocksToLogical,
+  editorContentFromModel,
+  logicalFromPmDocument,
+  revisionMapFromBlocks,
+  type LogicalNode,
+} from '../editor/logical';
+import { diffLogical } from '../editor/diff';
+import { applyRemoteBlocks, captureScroll, captureSelection, getScrollContainer, restoreScroll, restoreSelection, scrollToBlock, topVisibleBlock } from '../editor/applyRemote';
+import { BlockBadge } from './BlockBadge';
+import { getSavedState, saveState, type SavedViewState } from '../bridge/vscodeApi';
+
+interface EditorPaneProps {
+  side: 'primary' | 'secondary';
+  lang: string;
+  doc: BilingualDocument;
+  readOnly: boolean;
+  statuses: Record<string, BlockStatus>;
+  errors: Record<string, TranslationErrorCode>;
+  showBadges: boolean;
+}
+
+export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBadges }: EditorPaneProps) {
+  const rebuild = useDocumentStore((state) => state.rebuild);
+  const patch = useDocumentStore((state) => state.patch);
+  const bumpRevision = useDocumentStore((state) => state.bumpRevision);
+  const requestScroll = useUiStore((state) => state.requestScroll);
+  const scrollRequest = useUiStore((state) => state.scrollRequest);
+  const hoveredBlockId = useUiStore((state) => state.hoveredBlockId);
+
+  const lastLogical = useRef<LogicalNode[]>([]);
+  const revisionMap = useRef<Map<string, number>>(new Map());
+  const applyingRemote = useRef(false);
+  const composing = useRef(false);
+  const pendingCompositionUpdate = useRef(false);
+  const lastRebuildSeq = useRef(-1);
+  const lastPatchSeq = useRef(-1);
+  const programmaticScrollUntil = useRef(0);
+  const savedStateApplied = useRef(false);
+  const langRef = useRef(lang);
+  const docRef = useRef(doc);
+  langRef.current = lang;
+  docRef.current = doc;
+
+  const refreshSnapshot = useCallback((editor: Editor, blocks?: BlockNode[]) => {
+    lastLogical.current = logicalFromPmDocument(editor.getJSON() as unknown as PMDocument);
+    if (blocks) {
+      const updates = revisionMapFromBlocks(blocks, langRef.current);
+      for (const [blockId, revision] of updates) {
+        revisionMap.current.set(blockId, revision);
+      }
+    }
+  }, []);
+
+  const sendUpdate = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor || readOnlyRef.current) {
+      return;
+    }
+    const next = logicalFromPmDocument(editor.getJSON() as unknown as PMDocument);
+    const diff = diffLogical(lastLogical.current, next, revisionMap.current, langRef.current);
+    lastLogical.current = next;
+    if (diff.ops.length === 0) {
+      return;
+    }
+    for (const [blockId, revision] of diff.revisionUpdates) {
+      revisionMap.current.set(blockId, revision);
+    }
+    const store = useDocumentStore.getState();
+    const baseRevision = store.docRevision;
+    bumpRevision();
+    postMessage({
+      type: 'edit',
+      ops: diff.ops,
+      docRevision: baseRevision,
+      lang: langRef.current,
+    });
+  }, [bumpRevision]);
+
+  const editorRef = useRef<Editor | null>(null);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+
+  const editor = useEditor(
+    {
+      extensions: createExtensions(),
+      content: editorContentFromModel(doc, lang),
+      editable: !readOnly,
+      editorProps: {
+        attributes: {
+          class: 'bilingual-prose',
+          lang,
+          dir: 'auto',
+          spellcheck: 'true',
+        },
+        handleDOMEvents: {
+          compositionstart: () => {
+            composing.current = true;
+            return false;
+          },
+          compositionend: () => {
+            composing.current = false;
+            window.setTimeout(() => {
+              if (pendingCompositionUpdate.current) {
+                pendingCompositionUpdate.current = false;
+                sendUpdate();
+              }
+              applyLatestPatch();
+            }, 0);
+            return false;
+          },
+        },
+      },
+      onUpdate: ({ editor: current, transaction }) => {
+        if (transaction.getMeta('bilingualRemote') || applyingRemote.current) {
+          return;
+        }
+        if (!transaction.docChanged) {
+          return;
+        }
+        if (composing.current) {
+          pendingCompositionUpdate.current = true;
+          return;
+        }
+        sendUpdate();
+      },
+    },
+    [lang],
+  );
+
+  editorRef.current = editor ?? null;
+
+  useEffect(() => {
+    if (editor) {
+      lastLogical.current = blocksToLogical(doc.blocks, lang);
+      revisionMap.current = revisionMapFromBlocks(doc.blocks, lang);
+    }
+    // Initial snapshot only. Later updates are driven by host signals.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+
+  const rebuildEditor = useCallback(
+    (skipLang?: string) => {
+      const current = editorRef.current;
+      if (!current || skipLang === langRef.current) {
+        return;
+      }
+      const selection = captureSelection(current);
+      const scroll = captureScroll(current);
+      const wasFocused = current.isFocused;
+      applyingRemote.current = true;
+      try {
+        current.commands.setContent(editorContentFromModel(docRef.current, langRef.current), false);
+      } finally {
+        applyingRemote.current = false;
+      }
+      lastLogical.current = blocksToLogical(docRef.current.blocks, langRef.current);
+      revisionMap.current = revisionMapFromBlocks(docRef.current.blocks, langRef.current);
+      if (wasFocused) {
+        restoreSelection(current, selection);
+      }
+      requestAnimationFrame(() => {
+        restoreScroll(current, scroll);
+        if (!savedStateApplied.current) {
+          savedStateApplied.current = true;
+          const saved = getSavedState<SavedViewState>();
+          const blockId = saved?.scroll?.[langRef.current];
+          if (blockId) {
+            scrollToBlock(current, blockId);
+          }
+        }
+      });
+    },
+    [],
+  );
+
+  const applyLatestPatch = useCallback(() => {
+    const current = editorRef.current;
+    if (!current) {
+      return;
+    }
+    const state = useDocumentStore.getState();
+    if (state.patch.seq === lastPatchSeq.current) {
+      return;
+    }
+    lastPatchSeq.current = state.patch.seq;
+    if (!state.patch.langs.includes(langRef.current)) {
+      return;
+    }
+    if (composing.current) {
+      return;
+    }
+    applyingRemote.current = true;
+    try {
+      applyRemoteBlocks(current, state.patch.blocks, langRef.current);
+    } finally {
+      applyingRemote.current = false;
+    }
+    refreshSnapshot(current, state.patch.blocks);
+  }, [refreshSnapshot]);
+
+  useEffect(() => {
+    const current = editorRef.current;
+    if (!current) {
+      return;
+    }
+    if (rebuild.seq === lastRebuildSeq.current) {
+      return;
+    }
+    lastRebuildSeq.current = rebuild.seq;
+    if (composing.current) {
+      pendingCompositionUpdate.current = true;
+      return;
+    }
+    rebuildEditor(rebuild.skipLang);
+  }, [rebuild.seq, rebuild.skipLang, rebuildEditor]);
+
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    applyLatestPatch();
+  }, [patch.seq, editor, applyLatestPatch]);
+
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    editor.setEditable(!readOnly);
+  }, [editor, readOnly]);
+
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    const container = getScrollContainer(editor);
+    if (!container) {
+      return;
+    }
+    const handler = () => {
+      if (Date.now() < programmaticScrollUntil.current) {
+        return;
+      }
+      const blockId = topVisibleBlock(editor);
+      if (blockId) {
+        requestScroll(blockId, langRef.current);
+        const saved = getSavedState<SavedViewState>() ?? {};
+        saveState({ ...saved, scroll: { ...(saved.scroll ?? {}), [langRef.current]: blockId } });
+      }
+    };
+    container.addEventListener('scroll', handler, { passive: true });
+    return () => container.removeEventListener('scroll', handler);
+  }, [editor, requestScroll]);
+
+  useEffect(() => {
+    if (!editor || !scrollRequest || scrollRequest.fromLang === langRef.current) {
+      return;
+    }
+    programmaticScrollUntil.current = Date.now() + 150;
+    scrollToBlock(editor, scrollRequest.blockId);
+  }, [scrollRequest?.seq, editor]);
+
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    const root = editor.view.dom;
+    const elements = root.querySelectorAll<HTMLElement>('[data-block-id]');
+    elements.forEach((element) => {
+      element.classList.toggle(
+        'block-hovered',
+        hoveredBlockId !== null && element.getAttribute('data-block-id') === hoveredBlockId,
+      );
+    });
+  }, [editor, hoveredBlockId, patch.seq]);
+
+  return (
+    <section className={`pane pane-${side}`} aria-label={`${lang} pane`}>
+      <div className="pane-scroll">
+        <EditorContent editor={editor} />
+        {showBadges && editor ? (
+          <BlockBadge
+            editor={editor}
+            lang={lang}
+            doc={doc}
+            statuses={statuses}
+            errors={errors}
+          />
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+export type { SavedViewState };

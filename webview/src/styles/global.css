@@ -1,0 +1,432 @@
+:root {
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 2px;
+  padding: 4px 8px;
+}
+
+button {
+  cursor: pointer;
+  background: var(--vscode-button-secondaryBackground, transparent);
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  border-color: var(--vscode-button-border, transparent);
+}
+
+button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground));
+}
+
+button.primary {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+button.primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.danger {
+  color: var(--vscode-errorForeground);
+}
+
+input:focus,
+select:focus,
+button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 0;
+}
+
+.icon-button {
+  border: none;
+  background: transparent;
+  padding: 0 6px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  height: 100vh;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent));
+  background: var(--vscode-editorGroupHeader-tabsBackground, var(--vscode-editor-background));
+  flex-wrap: wrap;
+}
+
+.toolbar-title {
+  font-weight: 600;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar-languages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.language-select {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.language-label {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.language-select input {
+  width: 82px;
+  padding: 3px 6px;
+}
+
+.direction {
+  color: var(--vscode-descriptionForeground);
+}
+
+.toolbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 0.85em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.chip-ready {
+  color: var(--vscode-testing-iconPassed, #3fb950);
+  border-color: currentColor;
+}
+
+.chip-warning {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+  border-color: currentColor;
+}
+
+.chip-error {
+  color: var(--vscode-editorError-foreground, #f14c4c);
+  border-color: currentColor;
+}
+
+.save-chip {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+}
+
+.save-chip.is-dirty {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.banners {
+  display: flex;
+  flex-direction: column;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: 0.92em;
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.banner-warning {
+  background: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.15));
+  border-left: 3px solid var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.banner-error {
+  background: var(--vscode-inputValidation-errorBackground, rgba(241, 76, 76, 0.15));
+  border-left: 3px solid var(--vscode-editorError-foreground, #f14c4c);
+}
+
+.banner-info {
+  background: var(--vscode-inputValidation-infoBackground, rgba(55, 148, 255, 0.12));
+  border-left: 3px solid var(--vscode-editorInfo-foreground, #3794ff);
+}
+
+.banner-message {
+  flex: 1;
+}
+
+.banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+
+.pane {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.pane-divider {
+  background: var(--vscode-panel-border, var(--vscode-contrastBorder, rgba(128, 128, 128, 0.3)));
+}
+
+.pane-scroll {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  padding: 12px 24px 40px 28px;
+}
+
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 3px 12px;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+  border-top: 1px solid var(--vscode-panel-border, transparent);
+  background: var(--vscode-statusBar-background, var(--vscode-editor-background));
+}
+
+.status-bar .spacer {
+  flex: 1;
+}
+
+.error-text {
+  color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.warning-text {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.modal {
+  width: min(560px, 92vw);
+  max-height: 88vh;
+  overflow: auto;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+  border-radius: 6px;
+  padding: 18px 20px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+
+.modal h2 {
+  margin: 0 0 12px;
+  font-size: 1.25em;
+}
+
+.modal h3 {
+  margin: 0 0 8px;
+  font-size: 1em;
+}
+
+.modal p {
+  margin: 0 0 14px;
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.45;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.settings-modal {
+  width: min(680px, 94vw);
+}
+
+.settings-section {
+  border-top: 1px solid var(--vscode-panel-border, transparent);
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-section:first-of-type {
+  border-top: none;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field > span {
+  font-size: 0.88em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.field input,
+.field select {
+  width: 100%;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkbox-field input {
+  width: auto;
+}
+
+.settings-inline-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.link-button {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  padding: 0;
+}
+
+.advanced-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+.field-error {
+  color: var(--vscode-errorForeground, #f14c4c);
+  font-size: 0.88em;
+}
+
+.test-ok {
+  color: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.test-fail {
+  color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.toast {
+  position: fixed;
+  right: 18px;
+  bottom: 40px;
+  max-width: 420px;
+  padding: 10px 14px;
+  border-radius: 4px;
+  background: var(--vscode-notifications-background, var(--vscode-editorWidget-background));
+  color: var(--vscode-notifications-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-notificationCenter-border, var(--vscode-panel-border, transparent));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  z-index: 60;
+}
+
+.toast-warning {
+  border-left: 3px solid var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.toast-error {
+  border-left: 3px solid var(--vscode-editorError-foreground, #f14c4c);
+}
+
+.toast-info {
+  border-left: 3px solid var(--vscode-editorInfo-foreground, #3794ff);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  gap: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--vscode-descriptionForeground);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

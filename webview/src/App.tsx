@@ -1,0 +1,262 @@
+import { useEffect } from 'react';
+import type { BilingualDocument, BlockStatus } from '../../src/document/model';
+import { onHostMessage, postMessage } from './bridge/messages';
+import { useDocumentStore } from './stores/documentStore';
+import { useUiStore } from './stores/uiStore';
+import { EditorPane } from './components/EditorPane';
+import { Toolbar } from './components/Toolbar';
+import { StatusBar } from './components/StatusBar';
+import { Banner } from './components/Banner';
+import { SettingsPanel } from './components/SettingsPanel';
+import { ConfirmDialog } from './components/ConfirmDialog';
+
+function countUnits(doc: BilingualDocument): number {
+  let count = 0;
+  const visit = (nodes: BilingualDocument['blocks']) => {
+    for (const node of nodes) {
+      if (node.type === 'table') {
+        count += 1;
+        continue;
+      }
+      if (node.type === 'image') {
+        count += 1;
+        continue;
+      }
+      if (node.type === 'heading' || node.type === 'paragraph') {
+        count += 1;
+        continue;
+      }
+      if ('children' in node) {
+        visit(node.children);
+      }
+    }
+  };
+  visit(doc.blocks);
+  return count;
+}
+
+function countNeedingLanguage(doc: BilingualDocument, lang: string): number {
+  let count = 0;
+  const visit = (nodes: BilingualDocument['blocks']) => {
+    for (const node of nodes) {
+      if (node.type === 'table') {
+        let missing = false;
+        for (const row of node.children) {
+          if ('children' in row) {
+            for (const cell of row.children) {
+              if (cell.type === 'tableCell' && !(cell.langs[lang]?.content ?? []).length) {
+                missing = true;
+              }
+            }
+          }
+        }
+        if (missing) {
+          count += 1;
+        }
+        continue;
+      }
+      if (node.type === 'image') {
+        if (!node.alt[lang]?.text) {
+          count += 1;
+        }
+        continue;
+      }
+      if (node.type === 'heading' || node.type === 'paragraph') {
+        if (!(node.langs[lang]?.content ?? []).length) {
+          count += 1;
+        }
+        continue;
+      }
+      if ('children' in node) {
+        visit(node.children);
+      }
+    }
+  };
+  visit(doc.blocks);
+  return count;
+}
+
+function unitIds(doc: BilingualDocument): string[] {
+  const ids: string[] = [];
+  const visit = (nodes: BilingualDocument['blocks']) => {
+    for (const node of nodes) {
+      if (node.type === 'table' || node.type === 'image') {
+        ids.push(node.id);
+        continue;
+      }
+      if (node.type === 'heading' || node.type === 'paragraph') {
+        ids.push(node.id);
+        continue;
+      }
+      if ('children' in node) {
+        visit(node.children);
+      }
+    }
+  };
+  visit(doc.blocks);
+  return ids;
+}
+
+export function App() {
+  const doc = useDocumentStore((state) => state.document);
+  const statuses = useDocumentStore((state) => state.statuses);
+  const errors = useDocumentStore((state) => state.errors);
+  const provider = useDocumentStore((state) => state.provider);
+  const settings = useDocumentStore((state) => state.settings);
+  const queue = useDocumentStore((state) => state.queue);
+  const dirty = useDocumentStore((state) => state.dirty);
+  const readOnly = useDocumentStore((state) => state.readOnly);
+  const invalid = useDocumentStore((state) => state.invalid);
+  const readOnlyReason = useDocumentStore((state) => state.readOnlyReason);
+  const canRevert = useDocumentStore((state) => state.canRevert);
+  const toast = useDocumentStore((state) => state.toast);
+  const setToast = useDocumentStore((state) => state.setToast);
+
+  const openSettings = useUiStore((state) => state.openSettings);
+  const requestConfirm = useUiStore((state) => state.requestConfirm);
+  const dismissed = useUiStore((state) => state.dismissedBanners);
+  const dismissBanner = useUiStore((state) => state.dismissBanner);
+
+  useEffect(() => {
+    const unsubscribe = onHostMessage((message) => {
+      if (message.type === 'openSettings') {
+        openSettings();
+        return;
+      }
+      useDocumentStore.getState().applyHostMessage(message);
+    });
+    postMessage({ type: 'ready' });
+    return unsubscribe;
+  }, [openSettings]);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast, setToast]);
+
+  if (!doc || !settings) {
+    return (
+      <div className="loading">
+        <div className="spinner" />
+        <p>Loading Bilingual Editor…</p>
+      </div>
+    );
+  }
+
+  const showBadges = settings.ui.showBlockBadges;
+
+  const handleSetLanguages = async (primaryLang?: string, secondaryLang?: string) => {
+    if (secondaryLang && secondaryLang !== doc.meta.secondaryLang) {
+      const count = countNeedingLanguage(doc, secondaryLang) || countUnits(doc);
+      if (count > 0) {
+        const confirmed = await requestConfirm({
+          title: 'Change secondary language?',
+          message: `${count} translation unit${count === 1 ? '' : 's'} will need translation into ${secondaryLang}. Existing translations are kept in the document.`,
+          confirmLabel: 'Change language',
+        });
+        if (!confirmed) {
+          return;
+        }
+      }
+    }
+    postMessage({
+      type: 'setLanguages',
+      ...(primaryLang ? { primaryLang } : {}),
+      ...(secondaryLang ? { secondaryLang } : {}),
+    });
+  };
+
+  const handleRetranslateAll = async () => {
+    const ids = unitIds(doc);
+    const stale = ids.filter((id) => {
+      const status = statuses[id] as BlockStatus | undefined;
+      return status && status !== 'synced';
+    }).length;
+    if (stale > 10) {
+      const confirmed = await requestConfirm({
+        title: 'Retranslate document?',
+        message: `${stale} blocks are not synced. This will send them to the configured provider.`,
+        confirmLabel: 'Retranslate',
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+    postMessage({ type: 'retranslate', all: true });
+  };
+
+  return (
+    <div className="app">
+      <Toolbar
+        doc={doc}
+        provider={provider}
+        dirty={dirty}
+        onSetLanguages={(primary, secondary) => void handleSetLanguages(primary, secondary)}
+        onRetranslateAll={() => void handleRetranslateAll()}
+      />
+      <div className="banners">
+        {invalid ? (
+          <Banner
+            kind="error"
+            message={readOnlyReason ?? 'The document is invalid and was opened read-only.'}
+            actions={[
+              ...(canRevert
+                ? [{ label: 'Revert to last valid state', onClick: () => postMessage({ type: 'revert' }) }]
+                : []),
+              { label: 'Open as Text', onClick: () => postMessage({ type: 'openAsText' }) },
+            ]}
+          />
+        ) : null}
+        {!invalid && provider && !provider.configured && !dismissed['provider'] ? (
+          <Banner
+            kind="warning"
+            message="Translation is not configured. Add a provider, model and API key to start translating."
+            actions={[{ label: 'Configure', onClick: openSettings, primary: true }]}
+            onDismiss={() => dismissBanner('provider')}
+          />
+        ) : null}
+        {provider?.paused ? (
+          <Banner
+            kind="error"
+            message={`Translation is paused: ${provider.reason ?? 'too many provider failures'}.`}
+            actions={[{ label: 'Resume', onClick: () => postMessage({ type: 'resume' }), primary: true }]}
+          />
+        ) : null}
+      </div>
+      <main className="panes">
+        <EditorPane
+          key={`primary-${doc.meta.primaryLang}`}
+          side="primary"
+          lang={doc.meta.primaryLang}
+          doc={doc}
+          readOnly={readOnly || invalid}
+          statuses={statuses}
+          errors={errors}
+          showBadges={showBadges}
+        />
+        <div className="pane-divider" />
+        <EditorPane
+          key={`secondary-${doc.meta.secondaryLang}`}
+          side="secondary"
+          lang={doc.meta.secondaryLang}
+          doc={doc}
+          readOnly={readOnly || invalid}
+          statuses={statuses}
+          errors={errors}
+          showBadges={showBadges}
+        />
+      </main>
+      <StatusBar doc={doc} statuses={statuses} queue={queue} readOnly={readOnly || invalid} />
+      <SettingsPanel />
+      <ConfirmDialog />
+      {toast ? (
+        <div className={`toast toast-${toast.level}`} onClick={() => setToast(null)}>
+          {toast.message}
+        </div>
+      ) : null}
+    </div>
+  );
+}
