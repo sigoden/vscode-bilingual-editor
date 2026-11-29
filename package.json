@@ -3,7 +3,7 @@
   "displayName": "Bilingual Editor",
   "description": "Side-by-side bilingual Markdown editing with bidirectional AI translation.",
   "publisher": "sigoden",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -64,6 +64,10 @@
         "title": "Bilingual Editor: Configure Provider"
       },
       {
+        "command": "bilingualEditor.setApiKey",
+        "title": "Bilingual Editor: Set API Key"
+      },
+      {
         "command": "bilingualEditor.resumeTranslation",
         "title": "Bilingual Editor: Resume Translation"
       },
@@ -72,6 +76,32 @@
         "title": "Bilingual Editor: Show Logs"
       }
     ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "bilingualEditor.retranslateDocument",
+          "when": "activeCustomEditorId == 'bilingualEditor.editor'",
+          "group": "navigation"
+        },
+        {
+          "command": "bilingualEditor.exportSourceMarkdown",
+          "when": "activeCustomEditorId == 'bilingualEditor.editor'",
+          "group": "1_export"
+        },
+        {
+          "command": "bilingualEditor.exportTargetMarkdown",
+          "when": "activeCustomEditorId == 'bilingualEditor.editor'",
+          "group": "1_export"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "bilingualEditor.importMarkdown",
+          "when": "resourceExtname == .md || resourceExtname == .markdown",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "Bilingual Editor",
       "properties": {

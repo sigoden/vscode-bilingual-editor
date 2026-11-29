@@ -13,7 +13,3 @@ export async function setApiKey(secrets: vscode.SecretStorage, value: string): P
   }
   await secrets.store(API_KEY_SECRET, value.trim());
 }
-
-export async function deleteApiKey(secrets: vscode.SecretStorage): Promise<void> {
-  await secrets.delete(API_KEY_SECRET);
-}

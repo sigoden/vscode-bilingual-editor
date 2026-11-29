@@ -1,6 +1,7 @@
 .vscode/**
 .vscode-test/**
 .gitignore
+AGENTS.md
 src/**
 webview/**
 tests/**
@@ -8,6 +9,8 @@ tmp/**
 coverage/**
 node_modules/**
 esbuild.mjs
+build.config.mjs
+build.config.d.mts
 vitest.config.ts
 tsconfig*.json
 **/*.map

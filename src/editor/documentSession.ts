@@ -149,6 +149,9 @@ export class DocumentSession implements vscode.Disposable {
     );
     this.rebuildStatuses();
     this.rebuildQueue();
+    logInfo(
+      `Session opened ${this.uri.fsPath}: ${this.model.blocks.length} top-level block(s), ${this.model.meta.primaryLang}->${this.model.meta.secondaryLang}${this.invalid ? ', read-only' : ''}.`,
+    );
   }
 
   static async create(
@@ -200,12 +203,14 @@ export class DocumentSession implements vscode.Disposable {
 
   addWebview(webview: vscode.Webview): void {
     this.views.set(webview, { id: this.nextViewId++, webview });
+    logInfo(`Webview attached to ${this.uri.fsPath} (${this.views.size} view(s)).`);
     this.sendInit(webview);
     this.setActive();
   }
 
   removeWebview(webview: vscode.Webview): void {
     this.views.delete(webview);
+    logInfo(`Webview detached from ${this.uri.fsPath} (${this.views.size} view(s) left).`);
   }
 
   get hasViews(): boolean {
@@ -252,6 +257,9 @@ export class DocumentSession implements vscode.Disposable {
     this.rebuildStatuses();
     this.broadcastConfig();
     this.broadcastStatuses();
+    logInfo(
+      `Settings reloaded for ${this.uri.fsPath}: kind=${this.settings.provider.kind}, baseUrl=${this.settings.provider.baseUrl || '(none)'}, model=${this.settings.provider.model || '(none)'}, apiKey=${this.apiKey ? 'set' : 'missing'}, configured=${this.providerState.configured}.`,
+    );
   }
 
   handleMessage(webview: vscode.Webview, message: WebviewMessage): void {
@@ -344,7 +352,12 @@ export class DocumentSession implements vscode.Disposable {
       onError: (unitId, targetLang, error) => {
         logError(`Translation failed for ${unitId} -> ${targetLang}`, error);
       },
-      onCircuitChange: () => {
+      onCircuitChange: (state) => {
+        logInfo(
+          state.paused
+            ? `Translation queue paused: ${state.reason ?? 'too many provider failures'}.`
+            : 'Translation queue resumed.',
+        );
         this.broadcastStatuses();
       },
     });
@@ -689,6 +702,7 @@ export class DocumentSession implements vscode.Disposable {
     if (!this.translator || !this.queue) {
       if (!this.warnedNotConfigured && !this.readOnly && !this.invalid) {
         this.warnedNotConfigured = true;
+        logInfo(`Translation skipped for ${unitId}: provider is not configured.`);
         this.toastToAll('warning', 'Translation is not configured. Open Settings to choose a provider.');
       }
       return;
@@ -702,6 +716,7 @@ export class DocumentSession implements vscode.Disposable {
     }
     const targetLang = otherLang(this.model, sourceLang);
     if (!force && !this.unitAutoWritable(unitId, targetLang)) {
+      logInfo(`Automatic translation skipped for ${unitId}: ${targetLang} holds manual content.`);
       return;
     }
     const source = unitSourceText(this.model, unit, sourceLang);
@@ -710,6 +725,7 @@ export class DocumentSession implements vscode.Disposable {
     }
     if (isTooLarge(source)) {
       this.runtime.set(this.runtimeKey(unitId, targetLang), { status: 'error', error: 'too_large' });
+      logInfo(`Translation skipped for ${unitId}: unit is too large.`);
       this.rebuildStatuses();
       this.broadcastStatuses();
       return;
@@ -730,6 +746,9 @@ export class DocumentSession implements vscode.Disposable {
         ),
     });
     this.latestTask.set(key, seq);
+    logInfo(
+      `Queued ${unitId} ${sourceLang}->${targetLang} (task ${seq}${correction ? ', correction' : ''}).`,
+    );
   }
 
   private applyTranslationResult(prepared: PreparedRequest, result: TranslationResult, taskId: number): void {
@@ -938,6 +957,7 @@ export class DocumentSession implements vscode.Disposable {
     this.docRevision += 1;
     this.persistence.schedule();
     this.rebuildStatuses();
+    logInfo(`Languages changed for ${this.uri.fsPath}: ${nextPrimary}->${nextSecondary}.`);
     for (const view of this.views.values()) {
       this.post(view.webview, this.stateMessage('language'));
     }
@@ -970,6 +990,7 @@ export class DocumentSession implements vscode.Disposable {
         await saveUiSettings(values);
       }
       await this.reloadSettings();
+      logInfo('Settings saved from the webview.');
       this.toastToAll('info', 'Bilingual Editor settings saved.');
     } catch (error) {
       logError('Saving settings failed.', error);
@@ -1013,9 +1034,11 @@ export class DocumentSession implements vscode.Disposable {
         ok: true,
         message: `Connection OK in ${result.latencyMs} ms.`,
       });
+      logInfo(`Provider connection test succeeded in ${result.latencyMs} ms.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.post(webview, { type: 'testResult', ok: false, message });
+      logError('Provider connection test failed.', error);
     } finally {
       clearTimeout(timeout);
     }
@@ -1039,6 +1062,7 @@ export class DocumentSession implements vscode.Disposable {
       this.persistence.setSuspended(false);
       this.docRevision += 1;
       this.rebuildStatuses();
+      logInfo(`Reverted ${this.uri.fsPath} to its last valid state.`);
       for (const view of this.views.values()) {
         this.post(view.webview, this.stateMessage('revert'));
       }
@@ -1100,6 +1124,7 @@ export class DocumentSession implements vscode.Disposable {
       if (wasInvalid) {
         this.toastToAll('info', 'The document is valid again.');
       }
+      logInfo(`Adopted external update for ${this.uri.fsPath} (${reason}).`);
       if (reason === 'undo' && this.settings.translation.retranslateAfterUndo) {
         this.retranslateOutdated();
       }
@@ -1119,6 +1144,7 @@ export class DocumentSession implements vscode.Disposable {
     this.readOnly = true;
     this.readOnlyReason = message;
     this.persistence.setSuspended(true);
+    logInfo(`Document ${this.uri.fsPath} became invalid: ${message}`);
     for (const view of this.views.values()) {
       this.post(view.webview, {
         type: 'invalid',
@@ -1242,6 +1268,7 @@ export class DocumentSession implements vscode.Disposable {
       return;
     }
     this.disposed = true;
+    logInfo(`Session closed ${this.uri.fsPath}.`);
     this.queue?.dispose();
     const persistence = this.persistence;
     if (this.invalid || this.readOnly) {

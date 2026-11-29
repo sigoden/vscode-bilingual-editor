@@ -7,11 +7,15 @@ import { createStarterDocument, migrate } from './document/migration';
 import { serializeDocument } from './document/serialize';
 import { markdownToDocument } from './document/markdown/import';
 import { documentToMarkdown } from './document/markdown/export';
-import { disposeLog, getLogChannel, logError } from './utils/log';
+import { setApiKey } from './config/secrets';
+import { saveProviderKind } from './config/settings';
+import { disposeLog, getLogChannel, logError, logInfo } from './utils/log';
 
 let manager: DocumentManager | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
+  const version = (context.extension.packageJSON as { version?: string }).version ?? 'unknown';
+  logInfo(`Bilingual Editor activated (v${version}).`);
   manager = new DocumentManager(context);
   context.subscriptions.push(manager);
   context.subscriptions.push(BilingualEditorProvider.register(context, manager));
@@ -34,6 +38,7 @@ export function activate(context: vscode.ExtensionContext): void {
         return;
       }
       session.retranslateDocument();
+      logInfo(`Retranslate requested for ${session.uri.fsPath}.`);
     }),
     vscode.commands.registerCommand('bilingualEditor.configureProvider', async () => {
       const session = manager?.getActive();
@@ -41,9 +46,13 @@ export function activate(context: vscode.ExtensionContext): void {
         session.openSettingsPanel();
         return;
       }
-      await vscode.commands.executeCommand('workbench.action.openSettings', 'bilingualEditor.provider');
+      await configureProviderWithoutSession(context);
+    }),
+    vscode.commands.registerCommand('bilingualEditor.setApiKey', async () => {
+      await promptForApiKey(context);
     }),
     vscode.commands.registerCommand('bilingualEditor.resumeTranslation', () => {
+      logInfo('Resume translation requested.');
       manager?.resumeAll();
     }),
     vscode.commands.registerCommand('bilingualEditor.showLogs', () => getLogChannel().show(true)),
@@ -65,6 +74,7 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
+  logInfo('Bilingual Editor deactivated.');
   manager?.dispose();
   manager = undefined;
   disposeLog();
@@ -104,6 +114,7 @@ async function newDocument(context: vscode.ExtensionContext): Promise<void> {
   const uri = ensureBilingualFileName(chosen);
   const doc = createStarterDocument(primaryLang, secondaryLang, title || 'Untitled');
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(doc)));
+  logInfo(`Created bilingual document at ${uri.fsPath}.`);
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
   void context;
 }
@@ -167,6 +178,7 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
   }
   const uri = ensureBilingualFileName(chosen);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(document)));
+  logInfo(`Imported Markdown from ${selected.fsPath} into ${uri.fsPath}.`);
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
   void context;
 }
@@ -187,6 +199,75 @@ async function exportMarkdown(which: 'primary' | 'secondary'): Promise<void> {
   }
   const markdown = documentToMarkdown(session.model, lang);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(markdown));
+  logInfo(`Exported ${lang} Markdown to ${uri.fsPath}.`);
+}
+
+interface ProviderQuickPick extends vscode.QuickPickItem {
+  action: 'apiKey' | 'settings' | 'mock';
+}
+
+async function configureProviderWithoutSession(context: vscode.ExtensionContext): Promise<void> {
+  const picked = await vscode.window.showQuickPick<ProviderQuickPick>(
+    [
+      {
+        label: 'Set API key',
+        description: 'Stored in VS Code SecretStorage; needed by OpenAI-compatible providers.',
+        action: 'apiKey',
+      },
+      {
+        label: 'Open provider settings',
+        description: 'Choose the provider kind and set the base URL and model.',
+        action: 'settings',
+      },
+      {
+        label: 'Use mock provider',
+        description: 'Translate without an API key for demos and tests.',
+        action: 'mock',
+      },
+    ],
+    { title: 'Bilingual Editor: Configure Provider' },
+  );
+  if (!picked) {
+    return;
+  }
+  if (picked.action === 'apiKey') {
+    if (await promptForApiKey(context)) {
+      await vscode.commands.executeCommand('workbench.action.openSettings', 'bilingualEditor.provider');
+    }
+    return;
+  }
+  if (picked.action === 'settings') {
+    await vscode.commands.executeCommand('workbench.action.openSettings', 'bilingualEditor.provider');
+    return;
+  }
+  await saveProviderKind('mock');
+  logInfo('Provider kind switched to mock from the command palette.');
+  void vscode.window.showInformationMessage(
+    'Bilingual Editor now uses the mock provider. Translation works without an API key.',
+  );
+}
+
+async function promptForApiKey(context: vscode.ExtensionContext): Promise<boolean> {
+  const value = await vscode.window.showInputBox({
+    title: 'Bilingual Editor: Set API Key',
+    prompt: 'Stored in VS Code SecretStorage. Submit an empty value to remove the stored key.',
+    placeHolder: 'API key',
+    password: true,
+    ignoreFocusOut: true,
+  });
+  if (value === undefined) {
+    return false;
+  }
+  await setApiKey(context.secrets, value);
+  await manager?.reloadSettings();
+  if (value.trim().length === 0) {
+    logInfo('API key cleared from the set-key prompt.');
+    void vscode.window.showInformationMessage('Bilingual Editor API key cleared.');
+    return true;
+  }
+  logInfo('API key stored in SecretStorage.');
+  void vscode.window.showInformationMessage('Bilingual Editor API key saved.');
+  return true;
 }
 
 function ensureBilingualFileName(uri: vscode.Uri): vscode.Uri {

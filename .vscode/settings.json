@@ -1,0 +1,14 @@
+{
+  "bilingualEditor.provider.kind": "openai-compatible",
+  "bilingualEditor.provider.baseUrl": "https://api.deepseek.com/v1",
+  "bilingualEditor.provider.model": "deepseek-flash",
+  "bilingualEditor.provider.temperature": 0.4,
+  "bilingualEditor.provider.timeoutMs": 30000,
+  "bilingualEditor.ui.showBlockBadges": true,
+  "bilingualEditor.translation.autoTranslate": true,
+  "bilingualEditor.translation.debounceMs": 300,
+  "bilingualEditor.translation.maxConcurrency": 4,
+  "bilingualEditor.translation.contextBlocks": 2,
+  "bilingualEditor.translation.retryCount": 2,
+  "bilingualEditor.translation.retranslateAfterUndo": false
+}

@@ -352,6 +352,13 @@ button:focus-visible {
   gap: 8px;
 }
 
+.settings-hint {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+  line-height: 1.4;
+}
+
 .link-button {
   align-self: flex-start;
   border: none;

@@ -8,6 +8,7 @@ import TableRow from '@tiptap/extension-table-row';
 import TableHeader from '@tiptap/extension-table-header';
 import TableCell from '@tiptap/extension-table-cell';
 import { BlockId } from './blockId';
+import { createPlaceholder } from './placeholder';
 
 const BlockImage = Image.extend({
   addAttributes() {
@@ -101,7 +102,7 @@ const ListIndent = Extension.create({
   },
 });
 
-export function createExtensions() {
+export function createExtensions(placeholder = 'Start writing…') {
   return [
     StarterKit.configure({
       history: false,
@@ -130,5 +131,6 @@ export function createExtensions() {
     RawBlock,
     ListIndent,
     BlockId,
+    createPlaceholder(placeholder),
   ];
 }

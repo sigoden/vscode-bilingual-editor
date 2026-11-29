@@ -95,7 +95,9 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
 
   const editor = useEditor(
     {
-      extensions: createExtensions(),
+      extensions: createExtensions(
+        side === 'primary' ? `Start writing in ${lang}…` : `Start writing in ${lang}, or wait for translation…`,
+      ),
       content: editorContentFromModel(doc, lang),
       editable: !readOnly,
       editorProps: {

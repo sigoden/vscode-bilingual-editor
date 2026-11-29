@@ -109,6 +109,10 @@ export async function saveProviderSettings(input: ProviderSettingsInput): Promis
   await config.update('provider.timeoutMs', input.timeoutMs, target);
 }
 
+export async function saveProviderKind(kind: 'openai-compatible' | 'mock'): Promise<void> {
+  await section().update('provider.kind', kind, configurationTarget());
+}
+
 export async function saveUiSettings(input: Record<string, unknown>): Promise<void> {
   const config = section();
   const target = configurationTarget();

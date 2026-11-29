@@ -4,7 +4,7 @@ import { VIEW_TYPE } from './protocol';
 import type { DocumentManager } from './documentManager';
 import type { DocumentSession } from './documentSession';
 import { getWebviewHtml } from './webviewHtml';
-import { logError } from '../utils/log';
+import { logError, logInfo } from '../utils/log';
 
 export class BilingualEditorProvider implements vscode.CustomTextEditorProvider {
   constructor(
@@ -33,6 +33,7 @@ export class BilingualEditorProvider implements vscode.CustomTextEditorProvider 
       ],
     };
     panel.webview.html = getWebviewHtml(panel.webview, this.context.extensionUri);
+    logInfo(`Resolving custom editor for ${document.uri.fsPath}.`);
 
     let session: DocumentSession;
     try {

@@ -10,6 +10,7 @@ const COMMANDS = [
   'bilingualEditor.exportTargetMarkdown',
   'bilingualEditor.retranslateDocument',
   'bilingualEditor.configureProvider',
+  'bilingualEditor.setApiKey',
   'bilingualEditor.resumeTranslation',
   'bilingualEditor.showLogs',
 ];

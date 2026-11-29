@@ -23,6 +23,9 @@ The editor opens a `*.bilingual.json` document as two synchronized panes, one pe
 2. Open the command palette and run **Bilingual Editor: New Document**, or open any `*.bilingual.json` file.
 3. To try translation without an API key, open **Settings** in the editor toolbar and choose the **Mock (no API key)** provider. The mock provider wraps text as `«text»` and prefixes each unit with the target language code.
 4. To use a real provider, choose **OpenAI-compatible**, enter a base URL such as `https://api.openai.com/v1`, a model name and an API key. The key is stored in VS Code SecretStorage and is never sent to the webview.
+5. You can also set the key from the command palette with **Bilingual Editor: Set API Key**, even when no bilingual document is open. Submit an empty value to remove the stored key.
+
+The editor title bar exposes **Retranslate** and both Markdown exports while a bilingual document is active, and the explorer context menu offers **Import Markdown** for `.md` files.
 
 Changing the secondary language asks for confirmation when translations would be needed. Existing language slots stay in the document; nothing is deleted.
 
@@ -35,7 +38,8 @@ Changing the secondary language asks for confirmation when translations would be
 | `Bilingual Editor: Export Source Markdown` | Export the primary language to Markdown. |
 | `Bilingual Editor: Export Target Markdown` | Export the secondary language to Markdown. |
 | `Bilingual Editor: Retranslate Document` | Requeue every non-empty translation unit. |
-| `Bilingual Editor: Configure Provider` | Open the provider settings panel. |
+| `Bilingual Editor: Configure Provider` | Open the provider settings panel, or show a setup picker when no document is open. |
+| `Bilingual Editor: Set API Key` | Store the provider API key in VS Code SecretStorage, or remove it when submitted empty. |
 | `Bilingual Editor: Resume Translation` | Resume a queue paused by the circuit breaker. |
 | `Bilingual Editor: Show Logs` | Show the Bilingual Editor output channel. |
 
@@ -59,7 +63,7 @@ Changing the secondary language asks for confirmation when translations would be
 | `bilingualEditor.mock.failureRate` | `0` | Deterministic mock failure rate from 0 to 1. |
 | `bilingualEditor.debugLogContent` | `false` | Opt in to logging document content. Off by default. |
 
-The API key is stored under the SecretStorage key `bilingualEditor.apiKey`. It is never written to settings or logs.
+The API key is stored under the SecretStorage key `bilingualEditor.apiKey`. It is never written to settings or logs. The toolbar Settings panel, the **Set API Key** command and the **Configure Provider** picker all use the same secret.
 
 ## Document format
 
@@ -155,7 +159,7 @@ Run the VS Code integration suite with:
 npm run test:vscode
 ```
 
-The unit suite covers the document model, patching, status derivation, serialization, migration, inline Markdown, Markdown import/export, units, guard, queue and providers. A jsdom smoke test mounts the React webview, renders headings, tables, code, images and raw blocks, and applies a remote translation patch. Integration tests cover extension activation, command registration, opening the custom editor, and external edits to the underlying document.
+The unit suite covers the document model, patching, status derivation, serialization, migration, inline Markdown, Markdown import/export, units, guard, queue and providers. A jsdom smoke test mounts the React webview, renders headings, tables, code, images and raw blocks, and applies a remote translation patch. A production-bundle smoke test builds `dist/webview.js` with the real esbuild configuration, evaluates it in jsdom and checks that the UI boots. Integration tests cover extension activation, command registration, opening the custom editor, and external edits to the underlying document.
 
 Manual checks that are hard to automate: IME input (Chinese/Japanese) during an in-flight translation, autosave, Save As, RTL rendering, a 500-block document, the rate-limit banner, a missing API key, an offline provider, and `git checkout` of the open file.
 

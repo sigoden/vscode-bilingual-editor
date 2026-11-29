@@ -149,6 +149,10 @@ export function SettingsPanel() {
               disabled={provider.kind === 'mock'}
             />
           </label>
+          <p className="settings-hint">
+            The API key is stored in VS Code SecretStorage. It is never written to settings or logs, and the
+            stored value is never sent back to this panel.
+          </p>
           <div className="settings-inline-actions">
             <button type="button" onClick={test}>
               Test connection

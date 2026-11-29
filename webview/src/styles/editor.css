@@ -11,6 +11,20 @@
   position: relative;
 }
 
+.bilingual-prose .bilingual-placeholder {
+  position: relative;
+}
+
+.bilingual-prose .bilingual-placeholder::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--vscode-input-placeholderForeground, var(--vscode-descriptionForeground));
+  pointer-events: none;
+  user-select: none;
+}
+
 .bilingual-prose p {
   margin: 0 0 0.75em;
   min-height: 1.65em;
