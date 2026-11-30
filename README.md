@@ -16,6 +16,8 @@ It is a good fit for translating articles, docs and notes, keeping a personal kn
 - **Markdown in and out.** Import an existing Markdown file, export either language back to Markdown, or merge later changes from a Markdown file.
 - **Safe with files.** The document is plain, readable JSON that works well with Git. If the file is ever damaged, the editor refuses to overwrite it and offers to restore the last good state.
 
+<img width="3824" height="2291" alt="BilingualEditor tiny" src="https://github.com/user-attachments/assets/776766ed-f867-4dd4-95a4-7c4c49cb0f12" />
+
 ## Getting started
 
 ### Create a document
@@ -58,45 +60,6 @@ Run **Bilingual Editor: Import Markdown** and pick a `.md` file. Choose which la
 - **Sync from Markdown** merges an updated Markdown file back into the primary column. Unchanged blocks keep their existing translations, and the whole merge is a single undo step.
 
 Markdown support covers headings, paragraphs, quotes, lists, tables, code blocks, images and horizontal rules. Very unusual Markdown is kept as read-only content rather than being dropped.
-
-## Commands
-
-All commands are available from the Command Palette.
-
-| Command | What it does |
-| --- | --- |
-| **Bilingual Editor: New Document** | Create a new bilingual document. |
-| **Bilingual Editor: Import Markdown** | Turn a Markdown file into a bilingual document. |
-| **Bilingual Editor: Sync from Markdown** | Merge an updated Markdown file into the primary column. |
-| **Bilingual Editor: Export Source Markdown** | Export the primary language to Markdown. |
-| **Bilingual Editor: Export Target Markdown** | Export the secondary language to Markdown. |
-| **Bilingual Editor: Retranslate Document** | Translate every non-empty block again. |
-| **Bilingual Editor: Configure Provider** | Open translation settings. |
-| **Bilingual Editor: Set API Key** | Store or remove the provider API key. |
-| **Bilingual Editor: Resume Translation** | Continue after translation was paused by repeated errors. |
-| **Bilingual Editor: Show Logs** | Open the Bilingual Editor log for troubleshooting. |
-
-## Settings
-
-Most people only need the provider fields. These are in the editor's **Settings** panel or in VS Code settings under **Bilingual Editor**.
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| `bilingualEditor.provider.kind` | `openai-compatible` | Translation service: a real provider or the built-in mock. |
-| `bilingualEditor.provider.baseUrl` | — | API address, for example `https://api.openai.com/v1`. |
-| `bilingualEditor.provider.model` | — | Model name. Empty means translation is not configured. |
-| `bilingualEditor.provider.temperature` | `0` | Creativity of the model. `0` keeps translations consistent. |
-| `bilingualEditor.provider.timeoutMs` | `30000` | How long to wait for one request. |
-| `bilingualEditor.translation.autoTranslate` | `true` | Translate edited blocks automatically. Turn off for manual-only mode. |
-| `bilingualEditor.translation.debounceMs` | `300` | Pause before translating a block you are editing. |
-| `bilingualEditor.translation.maxConcurrency` | `4` | How many blocks translate at the same time. |
-| `bilingualEditor.translation.contextBlocks` | `2` | Nearby blocks sent along as context. |
-| `bilingualEditor.translation.retryCount` | `2` | Retries after a temporary failure. |
-| `bilingualEditor.translation.retranslateAfterUndo` | `false` | Retranslate blocks that become outdated after undo. |
-| `bilingualEditor.ui.showBlockBadges` | `true` | Show status dots next to blocks. |
-| `bilingualEditor.mock.latencyMs` | `0` | Simulated delay for the mock provider. |
-| `bilingualEditor.mock.failureRate` | `0` | Simulated failure rate for trying error handling. |
-| `bilingualEditor.debugLogContent` | `false` | Include document text in logs. Off by default. |
 
 ## Good to know
 

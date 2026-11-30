@@ -30,10 +30,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Set version from tag
-        env:
-          VERSION: ${{ steps.check-tag.outputs.version }}
-        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
       - run: npm run package
       - uses: softprops/action-gh-release@v3
         with:
