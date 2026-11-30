@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 const COMMANDS = [
   'bilingualEditor.newDocument',
   'bilingualEditor.importMarkdown',
+  'bilingualEditor.syncFromMarkdown',
   'bilingualEditor.exportSourceMarkdown',
   'bilingualEditor.exportTargetMarkdown',
   'bilingualEditor.retranslateDocument',

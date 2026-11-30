@@ -91,6 +91,28 @@ function initMessage(): InitMessage {
                 },
               ],
             },
+            {
+              id: 'b_row_added',
+              type: 'tableRow',
+              children: [
+                {
+                  id: 'b_cell_new_a',
+                  type: 'tableCell',
+                  attrs: {},
+                  langs: {
+                    en: { content: [{ type: 'text', text: 'Added row A' }], revision: 1, origin: 'import', derivedFrom: null },
+                  },
+                },
+                {
+                  id: 'b_cell_new_b',
+                  type: 'tableCell',
+                  attrs: {},
+                  langs: {
+                    en: { content: [{ type: 'text', text: 'Added row B' }], revision: 1, origin: 'import', derivedFrom: null },
+                  },
+                },
+              ],
+            },
           ],
         },
         {
@@ -169,6 +191,8 @@ describe('webview React app', () => {
     expect(container.textContent).not.toContain('Secondary');
     expect(container.textContent).toContain('Hello from the webview smoke test.');
     expect(container.textContent).toContain('Cell A');
+    expect(container.textContent).toContain('Added row A');
+    expect(container.textContent).toContain('Added row B');
     expect(container.textContent).toContain('const value = 42;');
     expect(container.textContent).toContain('Raw passthrough');
     expect(container.querySelectorAll('.pane').length).toBe(2);

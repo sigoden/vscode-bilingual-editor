@@ -25,6 +25,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bilingualEditor.importMarkdown', (uri?: vscode.Uri) =>
       importMarkdown(context, uri),
     ),
+    vscode.commands.registerCommand('bilingualEditor.syncFromMarkdown', () => syncFromMarkdown()),
     vscode.commands.registerCommand('bilingualEditor.exportSourceMarkdown', () =>
       exportMarkdown('primary'),
     ),
@@ -170,6 +171,38 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
   logInfo(`Imported Markdown from ${selected.fsPath} into ${uri.fsPath}.`);
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
   void context;
+}
+
+async function syncFromMarkdown(): Promise<void> {
+  const session = manager?.getActive();
+  if (!session) {
+    void vscode.window.showWarningMessage('Open a bilingual document first.');
+    return;
+  }
+  const folder = vscode.Uri.file(path.dirname(session.uri.fsPath));
+  const selected = await vscode.window.showOpenDialog({
+    canSelectMany: false,
+    filters: { Markdown: ['md', 'markdown'] },
+    title: 'Sync from Markdown',
+    defaultUri: folder,
+  });
+  const uri = selected?.[0];
+  if (!uri) {
+    return;
+  }
+
+  let markdown: string;
+  try {
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    markdown = new TextDecoder().decode(bytes);
+  } catch (error) {
+    logError('Reading Markdown for sync failed.', error);
+    void vscode.window.showErrorMessage('Could not read the selected Markdown file.');
+    return;
+  }
+
+  await session.syncFromMarkdown(markdown, path.basename(uri.fsPath));
+  logInfo(`Markdown sync requested for ${session.uri.fsPath} from ${uri.fsPath}.`);
 }
 
 async function exportMarkdown(which: 'primary' | 'secondary'): Promise<void> {

@@ -21,6 +21,7 @@ import {
   validateDocumentText,
 } from '../document/migration';
 import { serializeDocument } from '../document/serialize';
+import { previewMarkdownSync, type MarkdownSyncResult } from '../document/sync/applyMarkdown';
 import { deriveStatus, type RuntimeBlockState } from '../document/status';
 import { readSettings, publicSettings, saveProviderSettings, saveUiSettings, type AllSettings } from '../config/settings';
 import { getApiKey, setApiKey } from '../config/secrets';
@@ -349,6 +350,119 @@ export class DocumentSession implements vscode.Disposable {
 
   retranslateDocument(): void {
     this.retranslateAll();
+  }
+
+  /**
+   * Applies a manually selected Markdown source to the primary side. The user
+   * confirms the summary, unchanged blocks keep their ids and translations,
+   * and changed blocks are marked outdated. Translation is never started here.
+   */
+  async syncFromMarkdown(markdown: string, sourceName: string): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    if (this.readOnly || this.invalid) {
+      this.toastToAll('warning', 'This document is read-only and cannot be synced.');
+      return;
+    }
+
+    await this.flush();
+    if (this.disposed || this.readOnly || this.invalid) {
+      return;
+    }
+
+    const baseRevision = this.docRevision;
+    let preview: MarkdownSyncResult;
+    try {
+      preview = previewMarkdownSync(this.model, markdown, {
+        sourceLang: this.model.meta.primaryLang,
+      });
+    } catch (error) {
+      logError('Markdown sync preview failed.', error);
+      this.toastToAll(
+        'error',
+        error instanceof Error ? error.message : 'Could not apply the Markdown source.',
+      );
+      return;
+    }
+
+    if (!preview.changed) {
+      this.toastToAll('info', `No source changes found in ${sourceName}.`);
+      return;
+    }
+
+    const { summary } = preview;
+    const plural = (count: number): string => (count === 1 ? '' : 's');
+    const translateCount = this.settings.translation.autoTranslate
+      ? preview.translationUnitIds.length
+      : 0;
+    const message = [
+      `Apply ${sourceName} to the ${this.model.meta.primaryLang} side of ${this.fileName}?`,
+      '',
+      `${summary.unchanged} unchanged, ${summary.updated} updated, ${summary.added} added, ${summary.removed} removed.`,
+      ...(summary.outdated > 0
+        ? [`${summary.outdated} translation${plural(summary.outdated)} will be out of date.`]
+        : []),
+      ...(translateCount > 0
+        ? [`${translateCount} changed or added block${plural(translateCount)} will be translated automatically.`]
+        : []),
+      'Source-side edits made in this editor will be overwritten.',
+    ].join('\n');
+    const choice = await vscode.window.showWarningMessage(message, { modal: true }, 'Apply');
+    if (choice !== 'Apply' || this.disposed) {
+      return;
+    }
+    if (baseRevision !== this.docRevision) {
+      this.toastToAll('warning', 'The document changed while syncing. Run the command again.');
+      return;
+    }
+
+    const nextText = serializeDocument(preview.model);
+    const validation = validateDocumentText(nextText);
+    if (!validation.ok) {
+      this.toastToAll('error', `The synced document is invalid: ${validation.error}`);
+      return;
+    }
+
+    const previousText = serializeDocument(this.model);
+    this.queue?.cancelAll();
+    this.runtime.clear();
+    this.latestTask.clear();
+    this.invalidRetries.clear();
+
+    await this.persistence.forceApply(nextText);
+    if (this.document.getText() !== this.adaptedText(nextText)) {
+      this.toastToAll('error', 'Could not write the synced document.');
+      return;
+    }
+
+    this.history.record(previousText);
+    this.model = preview.model;
+    this.docRevision += 1;
+    this.lastValidText = nextText;
+    this.rejectedWriteMessage = undefined;
+    this.rebuildStatuses();
+    for (const view of this.views.values()) {
+      this.post(view.webview, this.stateMessage('external'));
+    }
+    this.broadcastStatuses();
+
+    if (this.settings.translation.autoTranslate) {
+      for (const unitId of preview.translationUnitIds) {
+        this.enqueueTranslation(unitId, this.model.meta.primaryLang, false);
+      }
+    }
+
+    logInfo(
+      `Synced ${this.uri.fsPath} from ${sourceName}: ${summary.updated} updated, ${summary.added} added, ${summary.removed} removed, ${summary.outdated} outdated, ${preview.translationUnitIds.length} queued.`,
+    );
+    this.toastToAll(
+      'info',
+      `Synced ${sourceName}: ${summary.updated} updated, ${summary.added} added, ${summary.removed} removed.` +
+        (summary.outdated > 0
+          ? ` ${summary.outdated} translation${plural(summary.outdated)} out of date.`
+          : ''),
+    );
   }
 
   openSettingsPanel(): void {
