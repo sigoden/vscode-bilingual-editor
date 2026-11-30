@@ -135,7 +135,7 @@ function initMessage(): InitMessage {
       ],
     },
     docRevision: 1,
-    statuses: { b_smoke: 'outdated' },
+    statuses: { b_smoke: 'outdated', b_image: 'empty' },
     errors: {},
     dirty: false,
     invalid: false,
@@ -195,6 +195,8 @@ describe('webview React app', () => {
     expect(container.textContent).toContain('Added row B');
     expect(container.textContent).toContain('const value = 42;');
     expect(container.textContent).toContain('Raw passthrough');
+    expect(container.textContent).toContain('1 outdated');
+    expect(container.textContent).toContain('1 empty');
     expect(container.querySelectorAll('.pane').length).toBe(2);
     expect(container.querySelectorAll('table').length).toBe(2);
     expect(posted.some((message) => (message as { type?: string }).type === 'ready')).toBe(true);

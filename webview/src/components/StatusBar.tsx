@@ -43,6 +43,7 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
     <footer className="status-bar">
       <span>{counts.synced} synced</span>
       <span>{counts.outdated} outdated</span>
+      <span>{counts.empty} empty</span>
       <span>{counts.manual} manual</span>
       <span>{counts.pending + counts.translating} translating</span>
       <span className={errors > 0 ? 'error-text' : ''}>{errors} errors</span>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createBlockId, ensureUniqueIds } from '../../src/document/ids';
 import { checkInvariants } from '../../src/document/invariants';
-import { deriveStatus } from '../../src/document/status';
+import { deriveImageStatus, deriveStatus } from '../../src/document/status';
+import type { ImageBlock } from '../../src/document/model';
 import {
   migrate,
   parseText,
@@ -197,6 +198,16 @@ describe('status', () => {
     expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('empty');
   });
 
+  it('derives empty when the target side has no content', () => {
+    const leaf = paragraph('b_one', { en: slot('Hello', { origin: 'import' }) });
+    expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('empty');
+  });
+
+  it('derives empty when the source side has no content', () => {
+    const leaf = paragraph('b_one', { 'zh-CN': slot('你好', { origin: 'user' }) });
+    expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('empty');
+  });
+
   it('derives synced when a target slot links to the current source revision', () => {
     const leaf = paragraph('b_one', {
       en: slot('Hello', { origin: 'user' }),
@@ -213,7 +224,7 @@ describe('status', () => {
     expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('manual');
   });
 
-  it('derives outdated for imported text with no link', () => {
+  it('derives outdated for two imported sides with no link', () => {
     const leaf = paragraph('b_one', { en: slot('Hello'), 'zh-CN': slot('你好') });
     expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('outdated');
   });
@@ -223,5 +234,31 @@ describe('status', () => {
     expect(deriveStatus(leaf, 'en', 'zh-CN', { status: 'error', error: 'timeout' })).toBe('error');
     expect(deriveStatus(leaf, 'en', 'zh-CN', { status: 'translating' })).toBe('translating');
     expect(deriveStatus(leaf, 'en', 'zh-CN', { status: 'pending' })).toBe('pending');
+  });
+
+  it('derives image status from alt slots', () => {
+    const image: ImageBlock = {
+      id: 'b_image',
+      type: 'image',
+      attrs: { src: 'pixel.png' },
+      alt: { en: { text: 'Diagram', revision: 1, origin: 'import', derivedFrom: null } },
+    };
+    expect(deriveImageStatus(image, 'en', 'zh-CN')).toBe('empty');
+
+    image.alt['zh-CN'] = {
+      text: '图',
+      revision: 1,
+      origin: 'ai',
+      derivedFrom: { lang: 'en', revision: 1 },
+    };
+    expect(deriveImageStatus(image, 'en', 'zh-CN')).toBe('synced');
+
+    image.alt['zh-CN'] = {
+      text: '图',
+      revision: 1,
+      origin: 'import',
+      derivedFrom: null,
+    };
+    expect(deriveImageStatus(image, 'en', 'zh-CN')).toBe('outdated');
   });
 });

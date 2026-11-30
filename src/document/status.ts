@@ -1,10 +1,23 @@
-import type { BlockStatus, LangCode, LeafBlock, TranslationErrorCode } from './model';
+import type { BlockStatus, ImageBlock, LangCode, LeafBlock, TranslationErrorCode } from './model';
 
 export type RuntimeStatus = 'pending' | 'translating' | 'error';
 
 export interface RuntimeBlockState {
   status: RuntimeStatus;
   error?: TranslationErrorCode;
+}
+
+function runtimeStatus(runtime?: RuntimeBlockState): BlockStatus | undefined {
+  if (runtime?.status === 'error') {
+    return 'error';
+  }
+  if (runtime?.status === 'translating') {
+    return 'translating';
+  }
+  if (runtime?.status === 'pending') {
+    return 'pending';
+  }
+  return undefined;
 }
 
 function isEmptySide(leaf: LeafBlock, lang: LangCode): boolean {
@@ -40,19 +53,14 @@ export function deriveStatus(
   secondaryLang: LangCode,
   runtime?: RuntimeBlockState,
 ): BlockStatus {
-  if (runtime?.status === 'error') {
-    return 'error';
-  }
-  if (runtime?.status === 'translating') {
-    return 'translating';
-  }
-  if (runtime?.status === 'pending') {
-    return 'pending';
+  const overlay = runtimeStatus(runtime);
+  if (overlay) {
+    return overlay;
   }
 
   const primaryEmpty = isEmptySide(leaf, primaryLang);
   const secondaryEmpty = isEmptySide(leaf, secondaryLang);
-  if (primaryEmpty && secondaryEmpty) {
+  if (primaryEmpty || secondaryEmpty) {
     return 'empty';
   }
 
@@ -68,6 +76,37 @@ export function deriveStatus(
     return 'manual';
   }
   return 'outdated';
+}
+
+export function deriveImageStatus(
+  image: ImageBlock,
+  primaryLang: LangCode,
+  secondaryLang: LangCode,
+  runtime?: RuntimeBlockState,
+): BlockStatus {
+  const overlay = runtimeStatus(runtime);
+  if (overlay) {
+    return overlay;
+  }
+
+  const primarySlot = image.alt[primaryLang];
+  const secondarySlot = image.alt[secondaryLang];
+  const primaryEmpty = !primarySlot || primarySlot.text.trim().length === 0;
+  const secondaryEmpty = !secondarySlot || secondarySlot.text.trim().length === 0;
+  if (primaryEmpty || secondaryEmpty) {
+    return 'empty';
+  }
+
+  const primaryLinked =
+    primarySlot?.derivedFrom?.lang === secondaryLang &&
+    primarySlot.derivedFrom.revision === (secondarySlot?.revision ?? -1);
+  const secondaryLinked =
+    secondarySlot?.derivedFrom?.lang === primaryLang &&
+    secondarySlot.derivedFrom.revision === (primarySlot?.revision ?? -1);
+  if (primaryLinked || secondaryLinked) {
+    return 'synced';
+  }
+  return primarySlot?.origin === 'user' || secondarySlot?.origin === 'user' ? 'manual' : 'outdated';
 }
 
 export function countStatuses(statuses: Iterable<BlockStatus>): Record<BlockStatus, number> {

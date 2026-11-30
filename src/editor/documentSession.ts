@@ -4,7 +4,6 @@ import type {
   BlockNode,
   BlockStatus,
   BilingualDocument,
-  ImageBlock,
   LangCode,
   TranslationErrorCode,
 } from '../document/model';
@@ -22,7 +21,7 @@ import {
 } from '../document/migration';
 import { serializeDocument } from '../document/serialize';
 import { previewMarkdownSync, type MarkdownSyncResult } from '../document/sync/applyMarkdown';
-import { deriveStatus, type RuntimeBlockState } from '../document/status';
+import { deriveImageStatus, deriveStatus, type RuntimeBlockState } from '../document/status';
 import { readSettings, publicSettings, saveProviderSettings, saveSettingValues, type AllSettings } from '../config/settings';
 import { getApiKey, setApiKey } from '../config/secrets';
 import { createTranslator, isProviderConfigured } from '../translation/factory';
@@ -353,6 +352,64 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   /**
+   * Asks once, after an import opens, whether the imported document should be
+   * translated. Import itself never calls the provider; only an explicit
+   * confirmation from this prompt queues the empty target side.
+   */
+  promptTranslateImported(): void {
+    if (
+      this.disposed ||
+      this.readOnly ||
+      this.invalid ||
+      !this.settings.translation.autoTranslate
+    ) {
+      return;
+    }
+    const primary = this.model.meta.primaryLang;
+    const secondary = this.model.meta.secondaryLang;
+    const hasSource = collectUnits(this.model).some((unit) => {
+      const primarySource = unitSourceText(this.model, unit, primary);
+      const secondarySource = unitSourceText(this.model, unit, secondary);
+      return (
+        (primarySource !== null && primarySource.trim().length > 0) ||
+        (secondarySource !== null && secondarySource.trim().length > 0)
+      );
+    });
+    if (!hasSource) {
+      return;
+    }
+    if (!this.providerState.configured) {
+      if (!this.warnedNotConfigured) {
+        this.warnedNotConfigured = true;
+        this.toastToAll(
+          'warning',
+          'Translation is not configured. Open Settings to choose a provider.',
+        );
+      }
+      return;
+    }
+    void vscode.window
+      .showInformationMessage(
+        `Imported ${this.fileName}. Translate the document now?`,
+        'Translate',
+        'Not Now',
+      )
+      .then((choice) => {
+        if (choice === 'Translate' && !this.disposed) {
+          this.translateMissing();
+        }
+      });
+  }
+
+  /** Queues only empty targets or targets that are stale for the current pair. */
+  translateMissing(): void {
+    if (this.readOnly || this.invalid) {
+      return;
+    }
+    this.retranslateOutdated();
+  }
+
+  /**
    * Applies a manually selected Markdown source to the primary side. The user
    * confirms the summary, unchanged blocks keep their ids and translations,
    * and changed blocks are marked outdated. Translation is never started here.
@@ -669,7 +726,7 @@ export class DocumentSession implements vscode.Disposable {
       if (unit.kind === 'image-alt') {
         const node = this.findBlock(unit.id);
         if (node?.type === 'image') {
-          this.statuses.set(unit.id, this.deriveImageStatus(node, primary, secondary, runtime));
+          this.statuses.set(unit.id, deriveImageStatus(node, primary, secondary, runtime));
           if (runtime?.status === 'error' && runtime.error) {
             this.errors.set(unit.id, runtime.error);
           }
@@ -684,38 +741,6 @@ export class DocumentSession implements vscode.Disposable {
         }
       }
     }
-  }
-
-  private deriveImageStatus(
-    image: ImageBlock,
-    primary: LangCode,
-    secondary: LangCode,
-    runtime: RuntimeBlockState | undefined,
-  ): BlockStatus {
-    if (runtime?.status === 'error') {
-      return 'error';
-    }
-    if (runtime?.status === 'translating') {
-      return 'translating';
-    }
-    if (runtime?.status === 'pending') {
-      return 'pending';
-    }
-    const primarySlot = image.alt[primary];
-    const secondarySlot = image.alt[secondary];
-    const primaryEmpty = !primarySlot || primarySlot.text.trim().length === 0;
-    const secondaryEmpty = !secondarySlot || secondarySlot.text.trim().length === 0;
-    if (primaryEmpty && secondaryEmpty) {
-      return 'empty';
-    }
-    const primaryLinked =
-      primarySlot?.derivedFrom?.lang === secondary && primarySlot.derivedFrom.revision === (secondarySlot?.revision ?? -1);
-    const secondaryLinked =
-      secondarySlot?.derivedFrom?.lang === primary && secondarySlot.derivedFrom.revision === (primarySlot?.revision ?? -1);
-    if (primaryLinked || secondaryLinked) {
-      return 'synced';
-    }
-    return primarySlot?.origin === 'user' || secondarySlot?.origin === 'user' ? 'manual' : 'outdated';
   }
 
   private findBlock(id: string): BlockNode | undefined {

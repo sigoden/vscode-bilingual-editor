@@ -168,6 +168,7 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
   }
   const uri = ensureBilingualFileName(chosen);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(document)));
+  manager?.markImportPromptOnOpen(uri);
   logInfo(`Imported Markdown from ${selected.fsPath} into ${uri.fsPath}.`);
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
   void context;

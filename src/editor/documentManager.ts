@@ -5,6 +5,7 @@ import { logError } from '../utils/log';
 export class DocumentManager implements vscode.Disposable {
   private readonly sessions = new Map<string, DocumentSession>();
   private readonly creating = new Map<string, Promise<DocumentSession>>();
+  private readonly importPrompts = new Set<string>();
   private active: DocumentSession | undefined;
   private disposed = false;
 
@@ -69,6 +70,14 @@ export class DocumentManager implements vscode.Disposable {
     return undefined;
   }
 
+  markImportPromptOnOpen(uri: vscode.Uri): void {
+    this.importPrompts.add(uri.toString());
+  }
+
+  consumeImportPromptOnOpen(uri: vscode.Uri): boolean {
+    return this.importPrompts.delete(uri.toString());
+  }
+
   setActive(session: DocumentSession): void {
     this.active = session;
   }
@@ -106,5 +115,6 @@ export class DocumentManager implements vscode.Disposable {
     }
     this.sessions.clear();
     this.creating.clear();
+    this.importPrompts.clear();
   }
 }

@@ -55,6 +55,9 @@ export class BilingualEditorProvider implements vscode.CustomTextEditorProvider 
     });
 
     session.addWebview(panel.webview);
+    if (this.manager.consumeImportPromptOnOpen(document.uri)) {
+      session.promptTranslateImported();
+    }
 
     panel.onDidDispose(() => {
       messageDisposable.dispose();
