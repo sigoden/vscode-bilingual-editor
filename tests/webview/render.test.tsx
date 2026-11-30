@@ -306,4 +306,56 @@ describe('webview React app', () => {
     container.remove();
     window.removeEventListener('error', onError);
   });
+
+  it('saves only the settings that changed', async () => {
+    const { App } = await import('../../webview/src/App');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    const postedBefore = posted.length;
+
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: initMessage() }));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+
+      const buttonByText = (text: string) =>
+        Array.from(container.querySelectorAll('button')).find((button) => button.textContent === text);
+
+      await act(async () => {
+        buttonByText('Settings')?.click();
+      });
+
+      const temperature = Array.from(container.querySelectorAll('input')).find((input) =>
+        input.closest('label')?.textContent?.startsWith('Temperature'),
+      );
+      expect(temperature).toBeDefined();
+
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(temperature, '0.5');
+        temperature?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      await act(async () => {
+        buttonByText('Save')?.click();
+      });
+
+      const settingsMessages = posted
+        .slice(postedBefore)
+        .filter((message) => (message as { type?: string }).type === 'settings');
+
+      expect(settingsMessages).toEqual([{ type: 'settings', provider: { temperature: 0.5 } }]);
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
 });

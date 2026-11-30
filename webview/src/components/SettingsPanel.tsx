@@ -3,6 +3,13 @@ import type { ProviderForm, TranslationSettingsView } from '../bridge/messages';
 import { postMessage } from '../bridge/messages';
 import { useDocumentStore } from '../stores/documentStore';
 import { useUiStore } from '../stores/uiStore';
+import { diffFields, isEmptyPatch } from './settingsDiff';
+
+interface SettingsSnapshot {
+  provider: ProviderForm;
+  translation: TranslationSettingsView;
+  showBlockBadges: boolean;
+}
 
 export function SettingsPanel() {
   const open = useUiStore((state) => state.settingsOpen);
@@ -18,15 +25,22 @@ export function SettingsPanel() {
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const initialized = useRef(false);
+  const snapshot = useRef<SettingsSnapshot | null>(null);
 
   useEffect(() => {
     if (!open) {
       initialized.current = false;
+      snapshot.current = null;
       return;
     }
     const current = useDocumentStore.getState().settings;
     if (!initialized.current && current) {
       initialized.current = true;
+      snapshot.current = {
+        provider: { ...current.provider },
+        translation: { ...current.translation },
+        showBlockBadges: current.ui.showBlockBadges,
+      };
       setProvider({ ...current.provider });
       setTranslation({ ...current.translation });
       setShowBadges(current.ui.showBlockBadges);
@@ -59,13 +73,27 @@ export function SettingsPanel() {
     if (!valid) {
       return;
     }
-    postMessage({
-      type: 'settings',
-      provider,
-      ...(apiKey !== null ? { apiKey } : {}),
-      translation,
-      ui: { showBlockBadges: showBadges },
-    });
+    const initial = snapshot.current;
+    if (initial) {
+      const providerPatch = diffFields(initial.provider, provider);
+      const translationPatch = diffFields(initial.translation, translation);
+      const uiPatch =
+        showBadges === initial.showBlockBadges ? {} : { showBlockBadges: showBadges };
+      if (
+        !isEmptyPatch(providerPatch) ||
+        !isEmptyPatch(translationPatch) ||
+        !isEmptyPatch(uiPatch) ||
+        apiKey !== null
+      ) {
+        postMessage({
+          type: 'settings',
+          ...(isEmptyPatch(providerPatch) ? {} : { provider: providerPatch }),
+          ...(apiKey !== null ? { apiKey } : {}),
+          ...(isEmptyPatch(translationPatch) ? {} : { translation: translationPatch }),
+          ...(isEmptyPatch(uiPatch) ? {} : { ui: uiPatch }),
+        });
+      }
+    }
     close();
   };
 

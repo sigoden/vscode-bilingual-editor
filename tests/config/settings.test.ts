@@ -1,0 +1,83 @@
+import * as vscode from 'vscode';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { update, getConfiguration } = vi.hoisted(() => ({
+  update: vi.fn(async () => undefined),
+  getConfiguration: vi.fn(),
+}));
+
+vi.mock('vscode', () => ({
+  workspace: {
+    getConfiguration,
+    workspaceFolders: [{ uri: {} }],
+  },
+  ConfigurationTarget: {
+    Global: 1,
+    Workspace: 2,
+  },
+}));
+
+import { saveProviderKind, saveProviderSettings, saveSettingValues } from '../../src/config/settings';
+
+describe('settings persistence', () => {
+  beforeEach(() => {
+    update.mockClear();
+    getConfiguration.mockReturnValue({ update });
+    (vscode.workspace as { workspaceFolders: unknown }).workspaceFolders = [{ uri: {} }];
+  });
+
+  it('only updates the provider fields that were provided', async () => {
+    await saveProviderSettings({ model: 'gpt-test' });
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith('provider.model', 'gpt-test', 2);
+  });
+
+  it('normalizes the base URL and writes only that key', async () => {
+    await saveProviderSettings({ baseUrl: 'https://example.test/v1///' });
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith('provider.baseUrl', 'https://example.test/v1', 2);
+  });
+
+  it('does nothing when the provider patch is empty', async () => {
+    await saveProviderSettings({});
+
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('writes translation and ui values as given, including defaults', async () => {
+    await saveSettingValues({
+      'translation.maxConcurrency': 4,
+      'ui.showBlockBadges': false,
+    });
+
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenNthCalledWith(1, 'translation.maxConcurrency', 4, 2);
+    expect(update).toHaveBeenNthCalledWith(2, 'ui.showBlockBadges', false, 2);
+  });
+
+  it('skips undefined values', async () => {
+    await saveSettingValues({
+      'translation.debounceMs': undefined,
+      'translation.retryCount': 1,
+    });
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith('translation.retryCount', 1, 2);
+  });
+
+  it('saves provider kind through the shared helper', async () => {
+    await saveProviderKind('mock');
+
+    expect(update).toHaveBeenCalledWith('provider.kind', 'mock', 2);
+  });
+
+  it('falls back to the global target without a workspace folder', async () => {
+    (vscode.workspace as { workspaceFolders: unknown }).workspaceFolders = [];
+
+    await saveSettingValues({ 'ui.showBlockBadges': true });
+
+    expect(update).toHaveBeenCalledWith('ui.showBlockBadges', true, 1);
+  });
+});

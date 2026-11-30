@@ -23,7 +23,7 @@ import {
 import { serializeDocument } from '../document/serialize';
 import { previewMarkdownSync, type MarkdownSyncResult } from '../document/sync/applyMarkdown';
 import { deriveStatus, type RuntimeBlockState } from '../document/status';
-import { readSettings, publicSettings, saveProviderSettings, saveUiSettings, type AllSettings } from '../config/settings';
+import { readSettings, publicSettings, saveProviderSettings, saveSettingValues, type AllSettings } from '../config/settings';
 import { getApiKey, setApiKey } from '../config/secrets';
 import { createTranslator, isProviderConfigured } from '../translation/factory';
 import type { Translator } from '../translation/translator';
@@ -1219,7 +1219,7 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   private async saveSettings(
-    provider?: import('./protocol').ProviderForm,
+    provider?: Partial<import('./protocol').ProviderForm>,
     apiKey?: string,
     translation?: Partial<import('./protocol').TranslationSettingsView>,
     ui?: Partial<SettingsView['ui']>,
@@ -1241,7 +1241,7 @@ export class DocumentSession implements vscode.Disposable {
         }
       }
       if (Object.keys(values).length > 0) {
-        await saveUiSettings(values);
+        await saveSettingValues(values);
       }
       await this.reloadSettings();
       logInfo('Settings saved from the webview.');

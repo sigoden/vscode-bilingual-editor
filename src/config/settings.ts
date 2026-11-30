@@ -99,21 +99,31 @@ export interface ProviderSettingsInput {
   timeoutMs: number;
 }
 
-export async function saveProviderSettings(input: ProviderSettingsInput): Promise<void> {
-  const config = section();
-  const target = configurationTarget();
-  await config.update('provider.kind', input.kind, target);
-  await config.update('provider.baseUrl', input.baseUrl.replace(/\/+$/, ''), target);
-  await config.update('provider.model', input.model, target);
-  await config.update('provider.temperature', input.temperature, target);
-  await config.update('provider.timeoutMs', input.timeoutMs, target);
+export async function saveProviderSettings(input: Partial<ProviderSettingsInput>): Promise<void> {
+  const values: Record<string, unknown> = {};
+  if (input.kind !== undefined) {
+    values['provider.kind'] = input.kind;
+  }
+  if (input.baseUrl !== undefined) {
+    values['provider.baseUrl'] = input.baseUrl.replace(/\/+$/, '');
+  }
+  if (input.model !== undefined) {
+    values['provider.model'] = input.model;
+  }
+  if (input.temperature !== undefined) {
+    values['provider.temperature'] = input.temperature;
+  }
+  if (input.timeoutMs !== undefined) {
+    values['provider.timeoutMs'] = input.timeoutMs;
+  }
+  await saveSettingValues(values);
 }
 
 export async function saveProviderKind(kind: 'openai-compatible' | 'mock'): Promise<void> {
-  await section().update('provider.kind', kind, configurationTarget());
+  await saveSettingValues({ 'provider.kind': kind });
 }
 
-export async function saveUiSettings(input: Record<string, unknown>): Promise<void> {
+export async function saveSettingValues(input: Record<string, unknown>): Promise<void> {
   const config = section();
   const target = configurationTarget();
   for (const [key, value] of Object.entries(input)) {

@@ -190,7 +190,7 @@ export interface SwapLanguagesMessage {
 
 export interface SaveSettingsMessage {
   type: 'settings';
-  provider?: ProviderForm;
+  provider?: Partial<ProviderForm>;
   apiKey?: string;
   translation?: Partial<TranslationSettingsView>;
   ui?: Partial<SettingsView['ui']>;
