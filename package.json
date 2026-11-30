@@ -3,7 +3,7 @@
   "displayName": "Bilingual Editor",
   "description": "Side-by-side bilingual Markdown editing with bidirectional AI translation.",
   "publisher": "sigoden",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "license": "MIT",
   "repository": {
     "type": "git",
