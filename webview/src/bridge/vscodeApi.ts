@@ -1,4 +1,5 @@
 import type { HostMessage, WebviewMessage } from '../../../src/editor/protocol';
+import type { ScrollAnchor } from '../editor/applyRemote';
 
 interface VsCodeApi {
   postMessage(message: unknown): void;
@@ -25,7 +26,8 @@ export function onHostMessage(handler: (message: HostMessage) => void): () => vo
 }
 
 export interface SavedViewState {
-  scroll?: Record<string, string>;
+  // Older sessions stored only the block id; treat that as a zero offset.
+  scroll?: Record<string, ScrollAnchor | string>;
 }
 
 export function getSavedState<T>(): T | undefined {

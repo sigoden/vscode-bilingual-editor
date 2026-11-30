@@ -128,7 +128,27 @@ export interface ScrollAnchor {
   delta: number;
 }
 
-export function captureScroll(editor: Editor): ScrollAnchor | null {
+// Older sessions persisted only the block id; treat that as a zero offset.
+export function normalizeScrollAnchor(
+  value: ScrollAnchor | string | null | undefined,
+): ScrollAnchor | null {
+  if (!value) {
+    return null;
+  }
+  return typeof value === 'string' ? { blockId: value, delta: 0 } : value;
+}
+
+const SCROLL_ANCHOR_EDGE = 4;
+
+function isScrollAnchor(element: HTMLElement): boolean {
+  // A table carries a model id, but it spans the whole (potentially very long)
+  // table. Its rows are much better anchors: both panes share the same row ids,
+  // so aligning a row keeps corresponding rows aligned instead of pinning the
+  // follower to the top of the entire table.
+  return element.tagName !== 'TABLE';
+}
+
+function currentScrollAnchor(editor: Editor): ScrollAnchor | null {
   const container = getScrollContainer(editor);
   if (!container) {
     return null;
@@ -136,60 +156,53 @@ export function captureScroll(editor: Editor): ScrollAnchor | null {
   const containerTop = container.getBoundingClientRect().top;
   const elements = editor.view.dom.querySelectorAll<HTMLElement>('[data-block-id]');
   for (const element of elements) {
+    if (!isScrollAnchor(element)) {
+      continue;
+    }
     const rect = element.getBoundingClientRect();
-    if (rect.bottom > containerTop + 4) {
+    if (rect.bottom > containerTop + SCROLL_ANCHOR_EDGE) {
       return { blockId: element.getAttribute('data-block-id') ?? '', delta: rect.top - containerTop };
     }
   }
   return null;
 }
 
-export function restoreScroll(editor: Editor, anchor: ScrollAnchor | null): void {
-  if (!anchor) {
-    return;
-  }
+export function captureScroll(editor: Editor): ScrollAnchor | null {
+  return currentScrollAnchor(editor);
+}
+
+export function topVisibleAnchor(editor: Editor): ScrollAnchor | null {
+  return currentScrollAnchor(editor);
+}
+
+function alignToAnchor(editor: Editor, anchor: ScrollAnchor): boolean {
   const container = getScrollContainer(editor);
   if (!container) {
-    return;
+    return false;
   }
   const element = editor.view.dom.querySelector<HTMLElement>(
     `[data-block-id="${anchor.blockId}"]`,
   );
   if (!element) {
-    return;
+    return false;
   }
   const delta = element.getBoundingClientRect().top - container.getBoundingClientRect().top;
   container.scrollTop += delta - anchor.delta;
-}
-
-export function scrollToBlock(editor: Editor, blockId: string): boolean {
-  const container = getScrollContainer(editor);
-  if (!container) {
-    return false;
-  }
-  const element = editor.view.dom.querySelector<HTMLElement>(`[data-block-id="${blockId}"]`);
-  if (!element) {
-    return false;
-  }
-  const delta = element.getBoundingClientRect().top - container.getBoundingClientRect().top;
-  container.scrollTop += delta - 8;
   return true;
 }
 
-export function topVisibleBlock(editor: Editor): string | null {
-  const container = getScrollContainer(editor);
-  if (!container) {
-    return null;
+export function restoreScroll(editor: Editor, anchor: ScrollAnchor | null): void {
+  if (!anchor) {
+    return;
   }
-  const containerTop = container.getBoundingClientRect().top;
-  const elements = editor.view.dom.querySelectorAll<HTMLElement>('[data-block-id]');
-  for (const element of elements) {
-    const rect = element.getBoundingClientRect();
-    if (rect.bottom > containerTop + 8) {
-      return element.getAttribute('data-block-id');
-    }
+  alignToAnchor(editor, anchor);
+}
+
+export function scrollToAnchor(editor: Editor, anchor: ScrollAnchor | null): boolean {
+  if (!anchor) {
+    return false;
   }
-  return null;
+  return alignToAnchor(editor, anchor);
 }
 
 export function ensureBlockIds(editor: Editor, createId: () => string): void {

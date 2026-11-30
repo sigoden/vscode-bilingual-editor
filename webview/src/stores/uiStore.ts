@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ScrollAnchor } from '../editor/applyRemote';
 
 export interface ConfirmRequest {
   title: string;
@@ -9,7 +10,7 @@ export interface ConfirmRequest {
 
 export interface ScrollRequest {
   seq: number;
-  blockId: string;
+  anchor: ScrollAnchor;
   fromLang: string;
 }
 
@@ -28,7 +29,7 @@ interface UiState {
   setHoveredBlock: (blockId: string | null) => void;
   setActiveBlock: (blockId: string | null) => void;
   setSelectedBlock: (block: { blockId: string; lang: string } | null) => void;
-  requestScroll: (blockId: string, fromLang: string) => void;
+  requestScroll: (anchor: ScrollAnchor, fromLang: string) => void;
   dismissBanner: (id: string) => void;
 }
 
@@ -56,11 +57,11 @@ export const useUiStore = create<UiState>((set, get) => ({
   setHoveredBlock: (blockId) => set({ hoveredBlockId: blockId }),
   setActiveBlock: (blockId) => set({ activeBlockId: blockId }),
   setSelectedBlock: (block) => set({ selectedBlock: block }),
-  requestScroll: (blockId, fromLang) =>
+  requestScroll: (anchor, fromLang) =>
     set((state) => ({
       scrollRequest: {
         seq: (state.scrollRequest?.seq ?? 0) + 1,
-        blockId,
+        anchor,
         fromLang,
       },
     })),

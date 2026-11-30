@@ -15,7 +15,7 @@ import {
   type LogicalNode,
 } from '../editor/logical';
 import { diffLogical } from '../editor/diff';
-import { applyRemoteBlocks, captureScroll, captureSelection, getScrollContainer, restoreScroll, restoreSelection, scrollToBlock, topVisibleBlock } from '../editor/applyRemote';
+import { applyRemoteBlocks, captureScroll, captureSelection, getScrollContainer, normalizeScrollAnchor, restoreScroll, restoreSelection, scrollToAnchor, topVisibleAnchor } from '../editor/applyRemote';
 import { BlockBadge } from './BlockBadge';
 import { getSavedState, saveState, type SavedViewState } from '../bridge/vscodeApi';
 
@@ -211,9 +211,9 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
         if (!savedStateApplied.current) {
           savedStateApplied.current = true;
           const saved = getSavedState<SavedViewState>();
-          const blockId = saved?.scroll?.[langRef.current];
-          if (blockId) {
-            scrollToBlock(current, blockId);
+          const anchor = normalizeScrollAnchor(saved?.scroll?.[langRef.current]);
+          if (anchor) {
+            scrollToAnchor(current, anchor);
           }
         }
       });
@@ -296,11 +296,11 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
       if (Date.now() < programmaticScrollUntil.current) {
         return;
       }
-      const blockId = topVisibleBlock(editor);
-      if (blockId) {
-        requestScroll(blockId, langRef.current);
+      const anchor = topVisibleAnchor(editor);
+      if (anchor) {
+        requestScroll(anchor, langRef.current);
         const saved = getSavedState<SavedViewState>() ?? {};
-        saveState({ ...saved, scroll: { ...(saved.scroll ?? {}), [langRef.current]: blockId } });
+        saveState({ ...saved, scroll: { ...(saved.scroll ?? {}), [langRef.current]: anchor } });
       }
     };
     container.addEventListener('scroll', handler, { passive: true });
@@ -312,7 +312,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
       return;
     }
     programmaticScrollUntil.current = Date.now() + 150;
-    scrollToBlock(editor, scrollRequest.blockId);
+    scrollToAnchor(editor, scrollRequest.anchor);
   }, [scrollRequest?.seq, editor]);
 
   useEffect(() => {
