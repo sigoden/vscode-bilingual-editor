@@ -120,6 +120,7 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
         canSelectMany: false,
         filters: { Markdown: ['md', 'markdown'] },
         title: 'Import Markdown',
+        defaultUri: activeMarkdownUri(),
       })
     )?.[0];
   if (!selected) {
@@ -306,6 +307,18 @@ function validateLang(value: string): string | undefined {
     return 'Use a BCP-47 language code such as en, zh-CN, ja, or de.';
   }
   return undefined;
+}
+
+function activeMarkdownUri(): vscode.Uri | undefined {
+  const document = vscode.window.activeTextEditor?.document;
+  if (!document || document.uri.scheme !== 'file') {
+    return undefined;
+  }
+  const extension = path.extname(document.uri.fsPath).toLowerCase();
+  if (document.languageId !== 'markdown' && extension !== '.md' && extension !== '.markdown') {
+    return undefined;
+  }
+  return document.uri;
 }
 
 async function saveDialog(
