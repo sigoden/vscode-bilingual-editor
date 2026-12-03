@@ -254,6 +254,87 @@
   gap: 6px;
 }
 
+/* Keep the secondary pane's status popover clear of the inline code action. */
+.pane-secondary .block-popover {
+  left: 30px;
+}
+
+.block-action {
+  position: absolute;
+  left: 10px;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.block-action-button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  line-height: 16px;
+  font-size: 14px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--vscode-editorLightBulb-foreground, var(--vscode-editorWarning-foreground, #cca700));
+  opacity: 0.7;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.block-action-button:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.block-action-button:disabled {
+  opacity: 0.2;
+  cursor: default;
+}
+
+.block-action-menu {
+  position: absolute;
+  left: 0;
+  top: 16px;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+  border-radius: 5px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  z-index: 21;
+}
+
+.block-action-menu.is-flipped {
+  top: auto;
+  bottom: 16px;
+}
+
+.block-action-item {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  font-size: 0.9em;
+}
+
+.block-action-item:hover:not(:disabled) {
+  background: var(--vscode-list-hoverBackground, var(--vscode-editor-selectionBackground));
+}
+
+.block-action-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .ProseMirror-gapcursor:after {
   border-top-color: var(--vscode-foreground);
 }

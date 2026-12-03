@@ -2,7 +2,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import type { Editor } from '@tiptap/core';
 import type { InitMessage } from '../../src/editor/protocol';
+import { documentWith, paragraph, slot } from '../factories';
 
 const posted: unknown[] = [];
 
@@ -169,6 +171,22 @@ function initMessage(): InitMessage {
   };
 }
 
+function actionEditor(blockId: string): Editor {
+  const dom = document.createElement('div');
+  const scroller = document.createElement('div');
+  scroller.className = 'pane-scroll';
+  scroller.appendChild(dom);
+  document.body.appendChild(scroller);
+  const element = document.createElement('p');
+  element.setAttribute('data-block-id', blockId);
+  dom.appendChild(element);
+  return {
+    view: { dom },
+    on: () => undefined,
+    off: () => undefined,
+  } as unknown as Editor;
+}
+
 describe('webview React app', () => {
   it('mounts both panes and renders the initial document', async () => {
     const { App } = await import('../../webview/src/App');
@@ -319,6 +337,248 @@ describe('webview React app', () => {
         .filter((message) => (message as { type?: string }).type === 'settings');
 
       expect(settingsMessages).toEqual([{ type: 'settings', provider: { temperature: 0.5 } }]);
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('posts a forced write-back retranslate from the code action', async () => {
+    const { BlockAction } = await import('../../webview/src/components/BlockAction');
+    const postedBefore = posted.length;
+    const doc = documentWith([
+      paragraph('b_one', {
+        en: slot('Original English', { revision: 1, origin: 'import' }),
+        'zh-CN': slot('修改后的中文', { revision: 2, origin: 'user' }),
+      }),
+    ]);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(
+          <BlockAction
+            editor={actionEditor('b_one')}
+            doc={doc}
+            lang="zh-CN"
+            activeBlockId="b_one"
+            composing={false}
+            readOnly={false}
+          />,
+        );
+      });
+
+      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]');
+      expect(trigger).not.toBeNull();
+      expect(trigger?.title).toBe('Translation actions for this block');
+      await act(async () => {
+        trigger?.click();
+      });
+      const items = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item'));
+      expect(items.map((item) => item.textContent)).toEqual(['Retranslate', 'Sync to Source']);
+      expect(items[0]?.title).toBe('Regenerate the translation of this block from the left pane');
+      expect(items[1]?.title).toBe('Sync the translated text back to the source document');
+      expect(items[0]?.disabled).toBe(false);
+      expect(items[1]?.disabled).toBe(false);
+
+      await act(async () => {
+        items[0]?.click();
+      });
+      expect(posted.slice(postedBefore)).toContainEqual({
+        type: 'retranslate',
+        unitIds: ['b_one'],
+        sourceLang: 'en',
+        fresh: true,
+      });
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.click();
+      });
+      const syncItem = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item')).find(
+        (button) => button.textContent === 'Sync to Source',
+      );
+      const beforeSync = posted.length;
+      await act(async () => {
+        syncItem?.click();
+      });
+      expect(posted.slice(beforeSync)).toContainEqual({
+        type: 'retranslate',
+        unitIds: ['b_one'],
+        sourceLang: 'zh-CN',
+      });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('maps a table cell to its row and disables the action when it cannot run', async () => {
+    const { BlockAction } = await import('../../webview/src/components/BlockAction');
+    const doc = documentWith([
+      {
+        id: 'b_table',
+        type: 'table',
+        children: [
+          {
+            id: 'b_row',
+            type: 'tableRow',
+            children: [
+              {
+                id: 'b_cell',
+                type: 'tableCell',
+                langs: {
+                  en: slot('Name', { revision: 3, origin: 'import' }),
+                  'zh-CN': slot('名称', { revision: 2, origin: 'user' }),
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    const editor = actionEditor('b_row');
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(
+          <BlockAction
+            editor={editor}
+            doc={doc}
+            lang="zh-CN"
+            activeBlockId="b_cell"
+            composing={false}
+            readOnly={false}
+          />,
+        );
+      });
+      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]');
+      expect(trigger?.disabled).toBe(false);
+      await act(async () => {
+        trigger?.click();
+      });
+      const retranslateItem = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item')).find(
+        (button) => button.textContent === 'Retranslate',
+      );
+      const postedBefore = posted.length;
+      await act(async () => {
+        retranslateItem?.click();
+      });
+      expect(posted.slice(postedBefore)).toContainEqual({
+        type: 'retranslate',
+        unitIds: ['b_row'],
+        sourceLang: 'en',
+        fresh: true,
+      });
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.click();
+      });
+      const syncItem = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item')).find(
+        (button) => button.textContent === 'Sync to Source',
+      );
+      const beforeSync = posted.length;
+      await act(async () => {
+        syncItem?.click();
+      });
+      expect(posted.slice(beforeSync)).toContainEqual({
+        type: 'retranslate',
+        unitIds: ['b_row'],
+        sourceLang: 'zh-CN',
+      });
+
+      await act(async () => {
+        root?.render(
+          <BlockAction
+            editor={editor}
+            doc={doc}
+            lang="zh-CN"
+            activeBlockId="b_cell"
+            composing={true}
+            readOnly={false}
+          />,
+        );
+      });
+      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.disabled).toBe(true);
+
+      await act(async () => {
+        root?.render(
+          <BlockAction
+            editor={editor}
+            doc={doc}
+            lang="zh-CN"
+            activeBlockId="b_cell"
+            composing={false}
+            readOnly={true}
+          />,
+        );
+      });
+      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.disabled).toBe(true);
+
+      const emptyDoc = documentWith([
+        paragraph('b_one', { en: slot('English'), 'zh-CN': slot('') }),
+      ]);
+      await act(async () => {
+        root?.render(
+          <BlockAction
+            editor={actionEditor('b_one')}
+            doc={emptyDoc}
+            lang="zh-CN"
+            activeBlockId="b_one"
+            composing={false}
+            readOnly={false}
+          />,
+        );
+      });
+
+      // With an empty secondary slot, only Retranslate is available.
+      await act(async () => {
+        root?.render(
+          <BlockAction
+            editor={actionEditor('b_one')}
+            doc={emptyDoc}
+            lang="zh-CN"
+            activeBlockId="b_one"
+            composing={false}
+            readOnly={false}
+          />,
+        );
+      });
+      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.disabled).toBe(false);
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.click();
+      });
+      const emptyItems = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item'));
+      expect(emptyItems.map((item) => item.disabled)).toEqual([false, true]);
+
+      const noSourceDoc = documentWith([
+        paragraph('b_one', { en: slot(''), 'zh-CN': slot('中文', { revision: 2, origin: 'user' }) }),
+      ]);
+      await act(async () => {
+        root?.render(
+          <BlockAction
+            editor={actionEditor('b_one')}
+            doc={noSourceDoc}
+            lang="zh-CN"
+            activeBlockId="b_one"
+            composing={false}
+            readOnly={false}
+          />,
+        );
+      });
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.click();
+      });
+      const sourceLessItems = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item'));
+      expect(sourceLessItems.map((item) => item.disabled)).toEqual([true, false]);
     } finally {
       await act(async () => {
         root?.unmount();

@@ -115,6 +115,33 @@ describe('translation queue', () => {
     queue.dispose();
   });
 
+  it('bypasses and then refreshes the response cache for fresh jobs', async () => {
+    const translate = vi.fn(async () => result('fresh'));
+    const translator: Translator = { id: 'test', translate };
+    const { queue, results } = makeQueue(translator, { debounceMs: 0 });
+
+    queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared('Hello') });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(1);
+
+    queue.enqueue({
+      unitId: 'b_one',
+      targetLang: 'zh-CN',
+      bypassCache: true,
+      build: () => prepared('Hello'),
+    });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(results).toHaveLength(2);
+
+    // The fresh result replaces the cached value, so a normal job hits it.
+    queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared('Hello') });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(results).toHaveLength(3);
+    queue.dispose();
+  });
+
   it('runs different rows of one table concurrently but supersedes a row edit', async () => {
     const resolvers: Array<() => void> = [];
     const translate = vi.fn(

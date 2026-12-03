@@ -183,6 +183,8 @@ export interface RetranslateMessage {
   unitIds?: string[];
   all?: boolean;
   sourceLang?: LangCode;
+  /** Ignore the response cache so the provider is called again. */
+  fresh?: boolean;
 }
 
 export interface SetLanguagesMessage {

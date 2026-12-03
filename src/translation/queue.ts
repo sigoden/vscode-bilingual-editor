@@ -10,6 +10,8 @@ export interface QueueJob {
   targetLang: string;
   priority?: number;
   debounceMs?: number;
+  /** Skip the response cache, but still store the new result. */
+  bypassCache?: boolean;
   build: () => PreparedRequest | null;
 }
 
@@ -19,6 +21,7 @@ interface Task {
   unitId: string;
   targetLang: string;
   priority: number;
+  bypassCache: boolean;
   build: () => PreparedRequest | null;
   timer?: ReturnType<typeof setTimeout>;
   controller?: AbortController;
@@ -109,6 +112,7 @@ export class TranslationQueue {
       unitId: job.unitId,
       targetLang: job.targetLang,
       priority: job.priority ?? 0,
+      bypassCache: job.bypassCache ?? false,
       build: job.build,
       running: false,
       attempt: 0,
@@ -222,7 +226,7 @@ export class TranslationQueue {
     }
 
     const cacheKey = this.cacheKey(prepared);
-    const cached = this.getCached(cacheKey);
+    const cached = task.bypassCache ? undefined : this.getCached(cacheKey);
     if (cached) {
       const result: TranslationResult = {
         target: cached.target,

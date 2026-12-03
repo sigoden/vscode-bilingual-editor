@@ -1,5 +1,5 @@
 import { EditorContent, useEditor } from '@tiptap/react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import type { BilingualDocument, BlockNode, BlockStatus, TranslationErrorCode } from '../../../src/document/model';
 import { postMessage } from '../bridge/messages';
@@ -17,6 +17,7 @@ import {
 import { diffLogical } from '../editor/diff';
 import { applyRemoteBlocks, captureScroll, captureSelection, getScrollContainer, normalizeScrollAnchor, restoreScroll, restoreSelection, scrollToAnchor, topVisibleAnchor } from '../editor/applyRemote';
 import { BlockBadge } from './BlockBadge';
+import { BlockAction } from './BlockAction';
 import { getSavedState, saveState, type SavedViewState } from '../bridge/vscodeApi';
 
 interface EditorPaneProps {
@@ -38,6 +39,9 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
   const hoveredBlockId = useUiStore((state) => state.hoveredBlockId);
   const activeBlockId = useUiStore((state) => state.activeBlockId);
   const setActiveBlock = useUiStore((state) => state.setActiveBlock);
+
+  const [actionBlockId, setActionBlockId] = useState<string | null>(null);
+  const [composingState, setComposingState] = useState(false);
 
   const lastLogical = useRef<LogicalNode[]>([]);
   const revisionMap = useRef<Map<string, number>>(new Map());
@@ -127,6 +131,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
         handleDOMEvents: {
           compositionstart: () => {
             composing.current = true;
+            setComposingState(true);
             return false;
           },
           compositionend: () => {
@@ -142,6 +147,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
                 const state = useDocumentStore.getState();
                 rebuildEditor(state.rebuild.skipLang);
               }
+              setComposingState(false);
             }, 0);
             return false;
           },
@@ -150,6 +156,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
       onSelectionUpdate: ({ editor: current }) => {
         const selection = captureSelection(current);
         setActiveBlock(selection?.blockId ?? null);
+        setActionBlockId(selection?.blockId ?? null);
         if (selection?.blockId) {
           const targetLang =
             docRef.current.meta.primaryLang === langRef.current
@@ -339,6 +346,16 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
             doc={doc}
             statuses={statuses}
             errors={errors}
+          />
+        ) : null}
+        {side === 'secondary' && editor ? (
+          <BlockAction
+            editor={editor}
+            doc={doc}
+            lang={lang}
+            activeBlockId={actionBlockId}
+            composing={composingState}
+            readOnly={readOnly}
           />
         ) : null}
       </div>

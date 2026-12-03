@@ -644,7 +644,7 @@ export class DocumentSession implements vscode.Disposable {
           this.retranslateAll();
         } else if (message.unitIds) {
           for (const unitId of message.unitIds) {
-            this.retranslateUnit(unitId, message.sourceLang, true);
+            this.retranslateUnit(unitId, message.sourceLang, true, message.fresh);
           }
         }
         return;
@@ -1076,6 +1076,7 @@ export class DocumentSession implements vscode.Disposable {
     sourceLang: LangCode,
     force: boolean,
     correction?: string,
+    fresh = false,
   ): void {
     if (!this.translator || !this.queue) {
       if (!this.warnedNotConfigured && !this.readOnly && !this.invalid) {
@@ -1113,6 +1114,7 @@ export class DocumentSession implements vscode.Disposable {
       unitId,
       targetLang,
       priority: this.focusedUnitId === unitId ? 10 : 0,
+      bypassCache: fresh,
       build: () =>
         buildPreparedRequest(
           this.model,
@@ -1127,7 +1129,7 @@ export class DocumentSession implements vscode.Disposable {
     });
     this.latestTask.set(key, seq);
     logInfo(
-      `Queued ${unitId} ${sourceLang}->${targetLang} (task ${seq}${correction ? ', correction' : ''}).`,
+      `Queued ${unitId} ${sourceLang}->${targetLang} (task ${seq}${correction ? ', correction' : ''}${fresh ? ', fresh' : ''}).`,
     );
   }
 
@@ -1209,30 +1211,41 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   /** Accepts a row id, a cell id, or a legacy table id and enqueues its row units. */
-  private enqueueUnit(unitId: string, sourceLang: LangCode, force: boolean, correction?: string): void {
+  private enqueueUnit(
+    unitId: string,
+    sourceLang: LangCode,
+    force: boolean,
+    correction?: string,
+    fresh = false,
+  ): void {
     if (findUnit(this.model, unitId)) {
-      this.enqueueTranslation(unitId, sourceLang, force, correction);
+      this.enqueueTranslation(unitId, sourceLang, force, correction, fresh);
       return;
     }
     const rowId = this.findRowIdForCell(unitId);
     if (rowId) {
-      this.enqueueTranslation(rowId, sourceLang, force, correction);
+      this.enqueueTranslation(rowId, sourceLang, force, correction, fresh);
       return;
     }
     const node = this.findBlock(unitId);
     if (node?.type === 'table') {
       for (const row of node.children) {
         if (row.type === 'tableRow' && findUnit(this.model, row.id)) {
-          this.enqueueTranslation(row.id, sourceLang, force, correction);
+          this.enqueueTranslation(row.id, sourceLang, force, correction, fresh);
         }
       }
     }
   }
 
-  private retranslateUnit(unitId: string, sourceLang?: LangCode, force = true): void {
+  private retranslateUnit(
+    unitId: string,
+    sourceLang?: LangCode,
+    force = true,
+    fresh = false,
+  ): void {
     const resolved = findUnit(this.model, unitId) ? unitId : this.findRowIdForCell(unitId);
     const lang = this.chooseSourceLang(resolved ?? unitId, sourceLang);
-    this.enqueueUnit(unitId, lang, force);
+    this.enqueueUnit(unitId, lang, force, undefined, fresh);
   }
 
   private retranslateAll(): void {
