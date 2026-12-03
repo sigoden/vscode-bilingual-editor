@@ -68,8 +68,6 @@ export function readSettings(): AllSettings {
       model: config.get<string>('provider.model', ''),
       temperature: config.get<number>('provider.temperature', 0),
       timeoutMs: config.get<number>('provider.timeoutMs', 30000),
-      mockLatencyMs: config.get<number>('mock.latencyMs', 0),
-      mockFailureRate: config.get<number>('mock.failureRate', 0),
     },
     translation: {
       autoTranslate: config.get<boolean>('translation.autoTranslate', true),

@@ -8,8 +8,6 @@ const config: ProviderConfig = {
   model: 'test-model',
   temperature: 0,
   timeoutMs: 5000,
-  mockLatencyMs: 0,
-  mockFailureRate: 0,
 };
 
 const request: TranslationRequest = {

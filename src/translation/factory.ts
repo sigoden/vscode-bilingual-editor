@@ -14,10 +14,7 @@ export function createTranslator(config: ProviderConfig, apiKey: string | undefi
     return null;
   }
   if (config.kind === 'mock') {
-    return new MockTranslator({
-      latencyMs: config.mockLatencyMs,
-      failureRate: config.mockFailureRate,
-    });
+    return new MockTranslator();
   }
   return new OpenAICompatibleTranslator({
     config,

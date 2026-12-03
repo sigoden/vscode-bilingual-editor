@@ -174,19 +174,6 @@
           "default": true,
           "description": "Show per-block translation status badges."
         },
-        "bilingualEditor.mock.latencyMs": {
-          "type": "number",
-          "default": 0,
-          "minimum": 0,
-          "description": "Artificial latency for the mock provider."
-        },
-        "bilingualEditor.mock.failureRate": {
-          "type": "number",
-          "default": 0,
-          "minimum": 0,
-          "maximum": 1,
-          "description": "Deterministic mock failure rate, 0 to 1."
-        },
         "bilingualEditor.debugLogContent": {
           "type": "boolean",
           "default": false,

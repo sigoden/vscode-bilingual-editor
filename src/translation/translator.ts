@@ -50,8 +50,6 @@ export interface ProviderConfig {
   model: string;
   temperature: number;
   timeoutMs: number;
-  mockLatencyMs: number;
-  mockFailureRate: number;
 }
 
 export interface TranslationUnit {
