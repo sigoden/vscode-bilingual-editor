@@ -56,9 +56,12 @@ export class BilingualEditorProvider implements vscode.CustomTextEditorProvider 
 
     session.addWebview(panel.webview);
     const pendingSync = this.manager.consumeSyncOnOpen(document.uri);
+    const importAction = this.manager.consumeImportActionOnOpen(document.uri);
     if (pendingSync) {
       void session.syncFromMarkdown(pendingSync.sourceUri);
-    } else if (this.manager.consumeImportPromptOnOpen(document.uri)) {
+    } else if (importAction === 'translate') {
+      session.translateImported();
+    } else if (importAction === 'prompt') {
       session.promptTranslateImported();
     }
 

@@ -18,6 +18,22 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function readText(uri: vscode.Uri): Promise<string> {
+  return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+}
+
+/** Persistence writes through a WorkspaceEdit, so the TextDocument is the live source of truth. */
+async function waitForDocumentText(uri: vscode.Uri, text: string, timeoutMs = 4000): Promise<string> {
+  const document = await vscode.workspace.openTextDocument(uri);
+  const deadline = Date.now() + timeoutMs;
+  let content = document.getText();
+  while (!content.includes(text) && Date.now() < deadline) {
+    await delay(100);
+    content = document.getText();
+  }
+  return content;
+}
+
 function fixture(): string {
   return JSON.stringify(
     {
@@ -125,8 +141,11 @@ export async function run(): Promise<void> {
     'docs',
     'active.bilingual.json',
   );
-  const activeText = new TextDecoder().decode(await vscode.workspace.fs.readFile(activeImported));
+  // The active-editor path skips both the file picker and the translate prompt:
+  // the mock provider's marker must appear in the document on its own.
+  const activeText = await waitForDocumentText(activeImported, '[zh-CN]');
   assert.ok(activeText.includes('Hello from the integration test.'));
+  assert.ok(activeText.includes('[zh-CN]'), 'the active Markdown import should translate immediately');
 
   // An explicit URI still wins over the active editor (Explorer context menu).
   const explicitMarkdown = vscode.Uri.joinPath(docs, 'explicit.md');
@@ -140,8 +159,14 @@ export async function run(): Promise<void> {
     'docs',
     'explicit.bilingual.json',
   );
-  const explicitText = new TextDecoder().decode(await vscode.workspace.fs.readFile(explicitImported));
+  const explicitText = await readText(explicitImported);
   assert.ok(explicitText.includes('Hello from the integration test.'));
+  await delay(800);
+  const explicitDocument = await vscode.workspace.openTextDocument(explicitImported);
+  assert.ok(
+    !explicitDocument.getText().includes('[zh-CN]'),
+    'an explicit URI import should still wait for the translate prompt',
+  );
 
   // Re-importing reuses the document and syncs it, without overwriting the file.
   await vscode.commands.executeCommand('bilingualEditor.importMarkdown', markdownUri);

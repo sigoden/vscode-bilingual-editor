@@ -361,19 +361,15 @@ export class DocumentSession implements vscode.Disposable {
     );
   }
 
-  /**
-   * Asks once, after an import opens, whether the imported document should be
-   * translated. Import itself never calls the provider; only an explicit
-   * confirmation from this prompt queues the empty target side.
-   */
-  promptTranslateImported(): void {
+  /** Shared guard for both post-import translation paths. */
+  private canTranslateImported(): boolean {
     if (
       this.disposed ||
       this.readOnly ||
       this.invalid ||
       !this.settings.translation.autoTranslate
     ) {
-      return;
+      return false;
     }
     const primary = this.model.meta.primaryLang;
     const secondary = this.model.meta.secondaryLang;
@@ -386,7 +382,7 @@ export class DocumentSession implements vscode.Disposable {
       );
     });
     if (!hasSource) {
-      return;
+      return false;
     }
     if (!this.providerState.configured) {
       if (!this.warnedNotConfigured) {
@@ -396,6 +392,18 @@ export class DocumentSession implements vscode.Disposable {
           'Translation is not configured. Open Settings to choose a provider.',
         );
       }
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Asks once, after an import opens, whether the imported document should be
+   * translated. Import itself never calls the provider; only an explicit
+   * confirmation from this prompt queues the empty target side.
+   */
+  promptTranslateImported(): void {
+    if (!this.canTranslateImported()) {
       return;
     }
     void vscode.window
@@ -409,6 +417,14 @@ export class DocumentSession implements vscode.Disposable {
           this.translateMissing();
         }
       });
+  }
+
+  /** Translates a newly imported document immediately, without the confirmation prompt. */
+  translateImported(): void {
+    if (!this.canTranslateImported()) {
+      return;
+    }
+    this.translateMissing();
   }
 
   /** Queues only empty targets or targets that are stale for the current pair. */

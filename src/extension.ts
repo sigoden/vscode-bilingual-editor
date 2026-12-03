@@ -95,16 +95,24 @@ async function newDocument(context: vscode.ExtensionContext): Promise<void> {
 }
 
 async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vscode.Uri): Promise<void> {
-  const selected =
-    sourceUri ??
-    activeMarkdownUri() ??
-    (
+  let fromActiveEditor = false;
+  let selected = sourceUri;
+  if (!selected) {
+    const active = activeMarkdownUri();
+    if (active) {
+      selected = active;
+      fromActiveEditor = true;
+    }
+  }
+  if (!selected) {
+    selected = (
       await vscode.window.showOpenDialog({
         canSelectMany: false,
         filters: { Markdown: ['md', 'markdown'] },
         title: 'Import Markdown',
       })
     )?.[0];
+  }
   if (!selected || selected.scheme !== 'file') {
     return;
   }
@@ -168,7 +176,11 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
   await ensureParentDirectory(uri);
   document.meta.sourceMarkdownPath = encodeSourceMarkdownPath(uri, selected);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(document)));
-  manager?.markImportPromptOnOpen(uri);
+  if (fromActiveEditor) {
+    manager?.markImportTranslateOnOpen(uri);
+  } else {
+    manager?.markImportPromptOnOpen(uri);
+  }
   logInfo(`Imported Markdown from ${selected.fsPath} into ${uri.fsPath}.`);
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
   void context;

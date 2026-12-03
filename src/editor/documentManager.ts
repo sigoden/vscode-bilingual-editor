@@ -6,10 +6,12 @@ export interface PendingMarkdownSync {
   sourceUri: vscode.Uri;
 }
 
+export type ImportOnOpenAction = 'prompt' | 'translate';
+
 export class DocumentManager implements vscode.Disposable {
   private readonly sessions = new Map<string, DocumentSession>();
   private readonly creating = new Map<string, Promise<DocumentSession>>();
-  private readonly importPrompts = new Set<string>();
+  private readonly importActions = new Map<string, ImportOnOpenAction>();
   private readonly syncOnOpen = new Map<string, PendingMarkdownSync>();
   private active: DocumentSession | undefined;
   private disposed = false;
@@ -76,11 +78,19 @@ export class DocumentManager implements vscode.Disposable {
   }
 
   markImportPromptOnOpen(uri: vscode.Uri): void {
-    this.importPrompts.add(uri.toString());
+    this.importActions.set(uri.toString(), 'prompt');
   }
 
-  consumeImportPromptOnOpen(uri: vscode.Uri): boolean {
-    return this.importPrompts.delete(uri.toString());
+  /** Translates a newly imported document as soon as its editor opens, without a prompt. */
+  markImportTranslateOnOpen(uri: vscode.Uri): void {
+    this.importActions.set(uri.toString(), 'translate');
+  }
+
+  consumeImportActionOnOpen(uri: vscode.Uri): ImportOnOpenAction | undefined {
+    const key = uri.toString();
+    const action = this.importActions.get(key);
+    this.importActions.delete(key);
+    return action;
   }
 
   /** Requests a Markdown sync as soon as the target document's custom editor is ready. */
@@ -129,7 +139,7 @@ export class DocumentManager implements vscode.Disposable {
     }
     this.sessions.clear();
     this.creating.clear();
-    this.importPrompts.clear();
+    this.importActions.clear();
     this.syncOnOpen.clear();
   }
 }
