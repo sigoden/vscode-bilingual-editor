@@ -22,12 +22,12 @@ It is a good fit for translating articles, docs and notes, keeping a personal kn
 
 ### Create a document
 
-1. Open the Command Palette (`Ctrl+Shift+P` on Windows/Linux, `Cmd+Shift+P` on macOS).
-2. Run **Bilingual Editor: New Document**.
-3. Enter the two language codes, for example `en` and `zh-CN`.
+1. If needed, set `bilingualEditor.language.primaryLang` and `bilingualEditor.language.secondLang` in VS Code settings, or use the **Languages** section of the editor's Settings panel. Both default to empty, in which case you are asked for the missing languages when creating a document or importing Markdown.
+2. Open the Command Palette (`Ctrl+Shift+P` on Windows/Linux, `Cmd+Shift+P` on macOS).
+3. Run **Bilingual Editor: New Document**.
 4. Save the file with any name ending in `.bilingual.json`.
 
-The document opens with one column per language. Type in either column to start.
+The new document opens with the primary language on the left and the second language on the right. Type in either column to start, or change the languages from the toolbar at any time.
 
 ### Turn on translation
 
@@ -42,7 +42,7 @@ Your API key is kept by VS Code's secure storage, not in your settings file. You
 
 ### Open an existing Markdown file
 
-Run **Bilingual Editor: Import Markdown** and pick a `.md` file. Choose which language the file is written in, then save the result as a `.bilingual.json` document. The original Markdown file is left untouched.
+Run **Bilingual Editor: Import Markdown** and pick a `.md` file. The source language is detected automatically: documents written in the primary language target the second language, while documents in any other language are translated into the primary language. If the text is too short to detect reliably, the detected value is pre-filled in the source language prompt for you to confirm. Unconfigured languages are asked for in the same way. Save the result as a `.bilingual.json` document; the original Markdown file is left untouched.
 
 ## Working with the editor
 
@@ -63,6 +63,7 @@ Markdown support covers headings, paragraphs, quotes, lists, tables, code blocks
 
 ## Good to know
 
+- `bilingualEditor.language.primaryLang` and `bilingualEditor.language.secondLang` set the languages for new documents and decide the translation direction when importing Markdown. Leave either empty to be asked for it instead; no language is inferred from the VS Code display language or from the document.
 - The **primary** column is the main language; the **secondary** column is translated from it. One secondary language per document.
 - Bilingual Markdown is not a separate file format. The `.bilingual.json` document is the source of truth, and Markdown export is a one-way copy.
 - **Sync from Markdown** asks you to choose the file each time; it does not watch or remember a Markdown file.

@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ProviderForm, TranslationSettingsView } from '../bridge/messages';
+import type { LanguageSettingsView, ProviderForm, TranslationSettingsView } from '../bridge/messages';
 import { postMessage } from '../bridge/messages';
+import { sameLanguage } from '../../../src/language/code';
 import { useDocumentStore } from '../stores/documentStore';
 import { useUiStore } from '../stores/uiStore';
+import { COMMON_LANGUAGES } from './LanguageSelect';
 import { diffFields, isEmptyPatch } from './settingsDiff';
+
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/;
 
 interface SettingsSnapshot {
   provider: ProviderForm;
   translation: TranslationSettingsView;
+  primaryLang: string;
+  secondLang: string;
   showBlockBadges: boolean;
 }
 
@@ -21,6 +27,7 @@ export function SettingsPanel() {
 
   const [provider, setProvider] = useState<ProviderForm | null>(null);
   const [translation, setTranslation] = useState<TranslationSettingsView | null>(null);
+  const [language, setLanguage] = useState<LanguageSettingsView | null>(null);
   const [showBadges, setShowBadges] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
@@ -39,17 +46,20 @@ export function SettingsPanel() {
       snapshot.current = {
         provider: { ...current.provider },
         translation: { ...current.translation },
+        primaryLang: current.language.primaryLang,
+        secondLang: current.language.secondLang,
         showBlockBadges: current.ui.showBlockBadges,
       };
       setProvider({ ...current.provider });
       setTranslation({ ...current.translation });
+      setLanguage({ ...current.language });
       setShowBadges(current.ui.showBlockBadges);
       setApiKey(null);
       clearTestResult();
     }
   }, [open, settings, clearTestResult]);
 
-  if (!open || !provider || !translation) {
+  if (!open || !provider || !translation || !language) {
     return null;
   }
 
@@ -61,11 +71,18 @@ export function SettingsPanel() {
     setTranslation((current) => (current ? { ...current, ...patch } : current));
   };
 
+  const primaryLang = language.primaryLang.trim();
+  const secondLang = language.secondLang.trim();
+  const languageValid =
+    (primaryLang.length === 0 || LANGUAGE_TAG.test(primaryLang)) &&
+    (secondLang.length === 0 || LANGUAGE_TAG.test(secondLang)) &&
+    (primaryLang.length === 0 || secondLang.length === 0 || !sameLanguage(primaryLang, secondLang));
   const baseUrlValid =
     provider.kind === 'mock' ||
     provider.baseUrl.trim().length === 0 ||
     /^https?:\/\/\S+$/i.test(provider.baseUrl.trim());
   const valid =
+    languageValid &&
     baseUrlValid &&
     (provider.kind === 'mock' || (provider.model.trim().length > 0 && provider.baseUrl.trim().length > 0));
 
@@ -77,11 +94,19 @@ export function SettingsPanel() {
     if (initial) {
       const providerPatch = diffFields(initial.provider, provider);
       const translationPatch = diffFields(initial.translation, translation);
+      const languagePatch: Partial<Pick<LanguageSettingsView, 'primaryLang' | 'secondLang'>> = {};
+      if (language.primaryLang !== initial.primaryLang) {
+        languagePatch.primaryLang = primaryLang;
+      }
+      if (language.secondLang !== initial.secondLang) {
+        languagePatch.secondLang = secondLang;
+      }
       const uiPatch =
         showBadges === initial.showBlockBadges ? {} : { showBlockBadges: showBadges };
       if (
         !isEmptyPatch(providerPatch) ||
         !isEmptyPatch(translationPatch) ||
+        !isEmptyPatch(languagePatch) ||
         !isEmptyPatch(uiPatch) ||
         apiKey !== null
       ) {
@@ -90,6 +115,7 @@ export function SettingsPanel() {
           ...(isEmptyPatch(providerPatch) ? {} : { provider: providerPatch }),
           ...(apiKey !== null ? { apiKey } : {}),
           ...(isEmptyPatch(translationPatch) ? {} : { translation: translationPatch }),
+          ...(isEmptyPatch(languagePatch) ? {} : { language: languagePatch }),
           ...(isEmptyPatch(uiPatch) ? {} : { ui: uiPatch }),
         });
       }
@@ -109,6 +135,54 @@ export function SettingsPanel() {
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal settings-modal">
         <h2>Bilingual Editor Settings</h2>
+
+        <section className="settings-section">
+          <h3>Languages</h3>
+          <label className="field">
+            <span>Primary language</span>
+            <input
+              type="text"
+              value={language.primaryLang}
+              placeholder="Leave empty to ask when creating a document"
+              list="settings-languages"
+              spellCheck={false}
+              onChange={(event) =>
+                setLanguage((current) =>
+                  current ? { ...current, primaryLang: event.target.value } : current,
+                )
+              }
+            />
+          </label>
+          <label className="field">
+            <span>Second language</span>
+            <input
+              type="text"
+              value={language.secondLang}
+              list="settings-languages"
+              spellCheck={false}
+              onChange={(event) =>
+                setLanguage((current) =>
+                  current ? { ...current, secondLang: event.target.value } : current,
+                )
+              }
+            />
+          </label>
+          <datalist id="settings-languages">
+            {COMMON_LANGUAGES.map((lang) => (
+              <option key={lang} value={lang} />
+            ))}
+          </datalist>
+          <p className="settings-hint">
+            Leave a field empty to be asked for it when creating a document or importing Markdown. On
+            import, the source language is detected automatically and pre-filled in the prompt; that
+            detection never fills these settings.
+          </p>
+          {!languageValid ? (
+            <div className="field-error">
+              Enter valid BCP-47 language codes. If both are set, they must differ.
+            </div>
+          ) : null}
+        </section>
 
         <section className="settings-section">
           <h3>Translation provider</h3>
