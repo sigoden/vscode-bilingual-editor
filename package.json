@@ -114,6 +114,18 @@
     "configuration": {
       "title": "Bilingual Editor",
       "properties": {
+        "bilingualEditor.language.primaryLang": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$",
+          "patternErrorMessage": "Use a BCP-47 language code such as en, zh-CN, ja, or de, or leave empty.",
+          "description": "The primary language for new documents. Leave empty to be asked when creating a document or importing Markdown."
+        },
+        "bilingualEditor.language.secondLang": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$",
+          "patternErrorMessage": "Use a BCP-47 language code such as en, zh-CN, ja, or de, or leave empty.",
+          "description": "The second language. Leave empty to be asked when creating a document or importing Markdown."
+        },
         "bilingualEditor.provider.kind": {
           "type": "string",
           "enum": [
@@ -230,6 +242,7 @@
     "@tiptap/pm": "^2.11.5",
     "@tiptap/react": "^2.11.5",
     "@tiptap/starter-kit": "^2.11.5",
+    "franc": "^6.2.0",
     "mdast-util-to-string": "^4.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

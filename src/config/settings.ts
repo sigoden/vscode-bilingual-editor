@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { ProviderConfig } from '../translation/translator';
+import { normalizeLangCode } from '../language/code';
 
 export interface TranslationSettings {
   autoTranslate: boolean;
@@ -8,6 +9,12 @@ export interface TranslationSettings {
   contextBlocks: number;
   retryCount: number;
   retranslateAfterUndo: boolean;
+}
+
+export interface LanguageSettings {
+  /** Empty means the user is asked when creating a document or importing Markdown. */
+  primaryLang: string;
+  secondLang: string;
 }
 
 export interface UiSettings {
@@ -21,6 +28,7 @@ export interface DebugSettings {
 export interface AllSettings {
   provider: ProviderConfig;
   translation: TranslationSettings;
+  language: LanguageSettings;
   ui: UiSettings;
   debug: DebugSettings;
 }
@@ -34,6 +42,7 @@ export interface PublicSettings {
     timeoutMs: number;
   };
   translation: TranslationSettings;
+  language: LanguageSettings;
   ui: UiSettings;
 }
 
@@ -50,6 +59,8 @@ function configurationTarget(): vscode.ConfigurationTarget {
 export function readSettings(): AllSettings {
   const config = section();
   const kind = config.get<'openai-compatible' | 'mock'>('provider.kind', 'openai-compatible');
+  const primaryLang = normalizeLangCode((config.get<string>('language.primaryLang') ?? '').trim());
+  const secondLang = normalizeLangCode((config.get<string>('language.secondLang') ?? '').trim());
   return {
     provider: {
       kind,
@@ -67,6 +78,10 @@ export function readSettings(): AllSettings {
       contextBlocks: config.get<number>('translation.contextBlocks', 2),
       retryCount: config.get<number>('translation.retryCount', 2),
       retranslateAfterUndo: config.get<boolean>('translation.retranslateAfterUndo', false),
+    },
+    language: {
+      primaryLang,
+      secondLang,
     },
     ui: {
       showBlockBadges: config.get<boolean>('ui.showBlockBadges', true),
@@ -87,6 +102,7 @@ export function publicSettings(settings: AllSettings): PublicSettings {
       timeoutMs: settings.provider.timeoutMs,
     },
     translation: settings.translation,
+    language: settings.language,
     ui: settings.ui,
   };
 }
@@ -121,6 +137,38 @@ export async function saveProviderSettings(input: Partial<ProviderSettingsInput>
 
 export async function saveProviderKind(kind: 'openai-compatible' | 'mock'): Promise<void> {
   await saveSettingValues({ 'provider.kind': kind });
+}
+
+export interface LanguageSettingsInput {
+  primaryLang?: string;
+  secondLang?: string;
+}
+
+export async function saveLanguageSettings(input: LanguageSettingsInput): Promise<void> {
+  const values: Record<string, unknown> = {};
+  if (input.primaryLang !== undefined) {
+    const value = input.primaryLang.trim();
+    if (value.length === 0) {
+      values['language.primaryLang'] = '';
+    } else {
+      const normalized = normalizeLangCode(value);
+      if (normalized) {
+        values['language.primaryLang'] = normalized;
+      }
+    }
+  }
+  if (input.secondLang !== undefined) {
+    const value = input.secondLang.trim();
+    if (value.length === 0) {
+      values['language.secondLang'] = '';
+    } else {
+      const normalized = normalizeLangCode(value);
+      if (normalized) {
+        values['language.secondLang'] = normalized;
+      }
+    }
+  }
+  await saveSettingValues(values);
 }
 
 export async function saveSettingValues(input: Record<string, unknown>): Promise<void> {

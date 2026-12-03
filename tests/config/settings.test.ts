@@ -17,7 +17,13 @@ vi.mock('vscode', () => ({
   },
 }));
 
-import { saveProviderKind, saveProviderSettings, saveSettingValues } from '../../src/config/settings';
+import {
+  readSettings,
+  saveLanguageSettings,
+  saveProviderKind,
+  saveProviderSettings,
+  saveSettingValues,
+} from '../../src/config/settings';
 
 describe('settings persistence', () => {
   beforeEach(() => {
@@ -79,5 +85,57 @@ describe('settings persistence', () => {
     await saveSettingValues({ 'ui.showBlockBadges': true });
 
     expect(update).toHaveBeenCalledWith('ui.showBlockBadges', true, 1);
+  });
+
+  it('leaves unset languages empty without inferring defaults', () => {
+    getConfiguration.mockReturnValue({
+      get: (_key: string, fallback: unknown) => fallback,
+    });
+
+    const settings = readSettings();
+
+    expect(settings.language).toEqual({ primaryLang: '', secondLang: '' });
+  });
+
+  it('treats undefined configuration values as unset', () => {
+    getConfiguration.mockReturnValue({
+      get: (key: string, fallback: unknown) =>
+        key === 'language.primaryLang' || key === 'language.secondLang' ? undefined : fallback,
+    });
+
+    expect(readSettings().language).toEqual({ primaryLang: '', secondLang: '' });
+  });
+
+  it('normalizes stored language codes', () => {
+    getConfiguration.mockReturnValue({
+      get: (key: string, fallback: unknown) => {
+        if (key === 'language.primaryLang') {
+          return 'zh-cn';
+        }
+        if (key === 'language.secondLang') {
+          return ' ja ';
+        }
+        return fallback;
+      },
+    });
+
+    const settings = readSettings();
+
+    expect(settings.language).toEqual({ primaryLang: 'zh-CN', secondLang: 'ja' });
+  });
+
+  it('saves an empty primary language to restore prompt mode', async () => {
+    await saveLanguageSettings({ primaryLang: '', secondLang: 'ja' });
+
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenNthCalledWith(1, 'language.primaryLang', '', 2);
+    expect(update).toHaveBeenNthCalledWith(2, 'language.secondLang', 'ja', 2);
+  });
+
+  it('saves an empty second language to restore prompt mode', async () => {
+    await saveLanguageSettings({ secondLang: '' });
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith('language.secondLang', '', 2);
   });
 });

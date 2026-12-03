@@ -4,6 +4,7 @@ export type {
   WebviewMessage,
   ProviderState,
   SettingsView,
+  LanguageSettingsView,
   TranslationSettingsView,
   ProviderForm,
   StateReason,

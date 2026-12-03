@@ -159,6 +159,10 @@ function initMessage(): InitMessage {
         retryCount: 2,
         retranslateAfterUndo: false,
       },
+      language: {
+        primaryLang: '',
+        secondLang: 'zh-CN',
+      },
       ui: { showBlockBadges: true },
     },
     queue: { running: 0, maxConcurrency: 4, pending: 0 },

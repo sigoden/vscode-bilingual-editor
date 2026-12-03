@@ -24,9 +24,16 @@ export interface TranslationSettingsView {
   retranslateAfterUndo: boolean;
 }
 
+export interface LanguageSettingsView {
+  /** Empty means the user is asked when creating a document or importing Markdown. */
+  primaryLang: string;
+  secondLang: string;
+}
+
 export interface SettingsView {
   provider: ProviderForm;
   translation: TranslationSettingsView;
+  language: LanguageSettingsView;
   ui: { showBlockBadges: boolean };
 }
 
@@ -193,6 +200,7 @@ export interface SaveSettingsMessage {
   provider?: Partial<ProviderForm>;
   apiKey?: string;
   translation?: Partial<TranslationSettingsView>;
+  language?: Partial<Pick<LanguageSettingsView, 'primaryLang' | 'secondLang'>>;
   ui?: Partial<SettingsView['ui']>;
 }
 

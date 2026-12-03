@@ -22,7 +22,14 @@ import {
 import { serializeDocument } from '../document/serialize';
 import { previewMarkdownSync, type MarkdownSyncResult } from '../document/sync/applyMarkdown';
 import { deriveImageStatus, deriveStatus, type RuntimeBlockState } from '../document/status';
-import { readSettings, publicSettings, saveProviderSettings, saveSettingValues, type AllSettings } from '../config/settings';
+import {
+  readSettings,
+  publicSettings,
+  saveLanguageSettings,
+  saveProviderSettings,
+  saveSettingValues,
+  type AllSettings,
+} from '../config/settings';
 import { getApiKey, setApiKey } from '../config/secrets';
 import { createTranslator, isProviderConfigured } from '../translation/factory';
 import type { Translator } from '../translation/translator';
@@ -209,6 +216,7 @@ export class DocumentSession implements vscode.Disposable {
     return {
       provider: value.provider,
       translation: value.translation,
+      language: value.language,
       ui: value.ui,
     };
   }
@@ -580,7 +588,13 @@ export class DocumentSession implements vscode.Disposable {
         this.swapLanguages();
         return;
       case 'settings':
-        void this.saveSettings(message.provider, message.apiKey, message.translation, message.ui);
+        void this.saveSettings(
+          message.provider,
+          message.apiKey,
+          message.translation,
+          message.language,
+          message.ui,
+        );
         return;
       case 'testProvider':
         void this.testProvider(webview, message.provider, message.apiKey);
@@ -1247,6 +1261,7 @@ export class DocumentSession implements vscode.Disposable {
     provider?: Partial<import('./protocol').ProviderForm>,
     apiKey?: string,
     translation?: Partial<import('./protocol').TranslationSettingsView>,
+    language?: import('./protocol').SaveSettingsMessage['language'],
     ui?: Partial<SettingsView['ui']>,
   ): Promise<void> {
     try {
@@ -1255,6 +1270,9 @@ export class DocumentSession implements vscode.Disposable {
       }
       if (apiKey !== undefined) {
         await setApiKey(this.context.secrets, apiKey);
+      }
+      if (language) {
+        await saveLanguageSettings(language);
       }
       const values: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(ui ?? {})) {
