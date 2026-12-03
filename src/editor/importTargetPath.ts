@@ -37,7 +37,7 @@ export function workspaceImportTargetPath(input: ImportTargetInput): string | un
   return path.join(root, normalizeDirectory(outputDirectory), path.dirname(relative), `${base}.bilingual.json`);
 }
 
-function normalizeDirectory(value: string): string {
+export function normalizeDirectory(value: string): string {
   const parts = value.trim().split(/[\\/]+/).filter((part) => part.length > 0 && part !== '.');
   if (path.isAbsolute(value.trim()) || parts.length === 0 || parts.some((part) => part === '..')) {
     return DEFAULT_IMPORT_DIRECTORY;
