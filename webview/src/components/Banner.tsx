@@ -1,7 +1,7 @@
 interface BannerProps {
   kind: 'warning' | 'error' | 'info';
   message: string;
-  actions?: Array<{ label: string; onClick: () => void; primary?: boolean }>;
+  actions?: Array<{ label: string; title?: string; onClick: () => void; primary?: boolean }>;
   onDismiss?: () => void;
 }
 
@@ -15,6 +15,7 @@ export function Banner({ kind, message, actions, onDismiss }: BannerProps) {
             key={action.label}
             type="button"
             className={action.primary ? 'primary' : ''}
+            title={action.title}
             onClick={action.onClick}
           >
             {action.label}

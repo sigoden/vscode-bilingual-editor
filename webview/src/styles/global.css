@@ -112,6 +112,10 @@ button:focus-visible {
   padding: 3px 6px;
 }
 
+.language-select input[aria-invalid='true'] {
+  border-color: var(--vscode-inputValidation-errorBorder, #f14c4c);
+}
+
 .toolbar-actions {
   margin-left: auto;
   display: flex;
@@ -373,6 +377,9 @@ button:focus-visible {
   position: fixed;
   right: 18px;
   bottom: 40px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   max-width: 420px;
   padding: 10px 14px;
   border-radius: 4px;
@@ -394,6 +401,12 @@ button:focus-visible {
 
 .toast-info {
   border-left: 3px solid var(--vscode-editorInfo-foreground, #3794ff);
+}
+
+.toast-close {
+  flex: none;
+  margin: -4px -6px -4px 0;
+  color: inherit;
 }
 
 .loading {

@@ -372,7 +372,7 @@ describe('webview React app', () => {
         );
       });
 
-      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]');
+      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]');
       expect(trigger).not.toBeNull();
       expect(trigger?.title).toBe('Translation actions for this block');
       await act(async () => {
@@ -396,7 +396,7 @@ describe('webview React app', () => {
       });
 
       await act(async () => {
-        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.click();
+        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.click();
       });
       const syncItem = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item')).find(
         (button) => button.textContent === 'Sync to Source',
@@ -460,7 +460,7 @@ describe('webview React app', () => {
           />,
         );
       });
-      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]');
+      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]');
       expect(trigger?.disabled).toBe(false);
       await act(async () => {
         trigger?.click();
@@ -480,7 +480,7 @@ describe('webview React app', () => {
       });
 
       await act(async () => {
-        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.click();
+        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.click();
       });
       const syncItem = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item')).find(
         (button) => button.textContent === 'Sync to Source',
@@ -507,7 +507,7 @@ describe('webview React app', () => {
           />,
         );
       });
-      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.disabled).toBe(true);
+      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.disabled).toBe(true);
 
       await act(async () => {
         root?.render(
@@ -521,7 +521,7 @@ describe('webview React app', () => {
           />,
         );
       });
-      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.disabled).toBe(true);
+      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.disabled).toBe(true);
 
       const emptyDoc = documentWith([
         paragraph('b_one', { en: slot('English'), 'zh-CN': slot('') }),
@@ -552,9 +552,9 @@ describe('webview React app', () => {
           />,
         );
       });
-      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.disabled).toBe(false);
+      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.disabled).toBe(false);
       await act(async () => {
-        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.click();
+        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.click();
       });
       const emptyItems = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item'));
       expect(emptyItems.map((item) => item.disabled)).toEqual([false, true]);
@@ -575,7 +575,7 @@ describe('webview React app', () => {
         );
       });
       await act(async () => {
-        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation action"]')?.click();
+        container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.click();
       });
       const sourceLessItems = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item'));
       expect(sourceLessItems.map((item) => item.disabled)).toEqual([true, false]);
@@ -587,7 +587,7 @@ describe('webview React app', () => {
     }
   });
 
-  it('posts syncFromMarkdown from the first toolbar action', async () => {
+  it('posts syncFromMarkdown from the Sync from Source toolbar action', async () => {
     const { App } = await import('../../webview/src/App');
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -604,14 +604,180 @@ describe('webview React app', () => {
         await new Promise((resolve) => setTimeout(resolve, 60));
       });
 
-      const actions = container.querySelector('.toolbar-actions');
-      expect(actions?.firstElementChild?.textContent).toBe('Sync');
+      const actions = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.toolbar-actions button'),
+      );
+      expect(actions.map((button) => button.textContent)).toEqual([
+        'Retranslate',
+        'Sync from Source',
+        'Settings',
+      ]);
+      expect(actions[1]?.title).toContain('source Markdown file');
 
       await act(async () => {
-        (actions?.firstElementChild as HTMLButtonElement).click();
+        actions[1]?.click();
       });
 
       expect(posted.slice(postedBefore)).toContainEqual({ type: 'syncFromMarkdown' });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('describes toolbar actions and disables retranslation when read-only', async () => {
+    const { Toolbar } = await import('../../webview/src/components/Toolbar');
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    const props = {
+      doc,
+      provider: null,
+      dirty: false,
+      onSetLanguages: () => undefined,
+      onSyncFromMarkdown: () => undefined,
+      onRetranslateAll: () => undefined,
+    };
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<Toolbar {...props} />);
+      });
+      const buttonByText = (text: string) =>
+        Array.from(container.querySelectorAll('button')).find((button) => button.textContent === text);
+      expect(buttonByText('Sync from Source')?.title).toContain('source Markdown file');
+      expect(buttonByText('Retranslate')?.title).toContain('API costs');
+      expect(buttonByText('Retranslate')?.disabled).toBe(false);
+
+      await act(async () => {
+        root?.render(<Toolbar {...props} readOnly />);
+      });
+      expect(buttonByText('Retranslate')?.disabled).toBe(true);
+      expect(buttonByText('Sync from Source')?.disabled).toBe(true);
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('announces toasts and offers an explicit dismiss button', async () => {
+    const { App } = await import('../../webview/src/App');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: initMessage() }));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'toast', level: 'error', message: 'Something failed.' },
+          }),
+        );
+      });
+
+      const toast = container.querySelector<HTMLElement>('.toast');
+      expect(toast?.textContent).toContain('Something failed.');
+      expect(toast?.getAttribute('role')).toBe('alert');
+      expect(toast?.getAttribute('aria-live')).toBe('assertive');
+      const close = toast?.querySelector<HTMLButtonElement>('button[aria-label="Dismiss notification"]');
+      expect(close).not.toBeNull();
+      await act(async () => {
+        close?.click();
+      });
+      expect(container.querySelector('.toast')).toBeNull();
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('cancels confirmation dialogs with Escape', async () => {
+    const { ConfirmDialog } = await import('../../webview/src/components/ConfirmDialog');
+    const { useUiStore } = await import('../../webview/src/stores/uiStore');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    let resolved: boolean | undefined;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<ConfirmDialog />);
+      });
+      await act(async () => {
+        void useUiStore.getState().requestConfirm({
+          title: 'Proceed?',
+          message: 'Are you sure?',
+          confirmLabel: 'Proceed',
+        }).then((value) => {
+          resolved = value;
+        });
+      });
+      expect(container.textContent).toContain('Proceed?');
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      });
+      expect(resolved).toBe(false);
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('labels block popover actions by translation direction', async () => {
+    const { BlockBadge } = await import('../../webview/src/components/BlockBadge');
+    const doc = documentWith([
+      paragraph('b_one', {
+        en: slot('Hello', { revision: 1, origin: 'import' }),
+        'zh-CN': slot('你好', { revision: 1, origin: 'user' }),
+      }),
+    ]);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(
+          <BlockBadge
+            editor={actionEditor('b_one')}
+            lang="zh-CN"
+            doc={doc}
+            statuses={{ b_one: 'synced' }}
+            errors={{}}
+          />,
+        );
+      });
+      const dot = container.querySelector<HTMLButtonElement>('.block-dot');
+      expect(dot?.title).toBe('Synced');
+      await act(async () => {
+        dot?.click();
+      });
+      const actions = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.block-popover-actions button'),
+      );
+      expect(actions.map((button) => button.textContent)).toEqual([
+        'Translate to other pane',
+        'Copy text',
+      ]);
+      expect(actions[0]?.title).toBe('Translate this block from zh-CN into the other pane');
+      expect(actions[1]?.title).toBe("Copy this block's zh-CN text to the clipboard");
     } finally {
       await act(async () => {
         root?.unmount();

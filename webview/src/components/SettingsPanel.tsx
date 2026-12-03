@@ -31,13 +31,16 @@ export function SettingsPanel() {
   const [showBadges, setShowBadges] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
+  const [testing, setTesting] = useState(false);
   const initialized = useRef(false);
   const snapshot = useRef<SettingsSnapshot | null>(null);
+  const requestConfirm = useUiStore((state) => state.requestConfirm);
 
   useEffect(() => {
     if (!open) {
       initialized.current = false;
       snapshot.current = null;
+      setTesting(false);
       return;
     }
     const current = useDocumentStore.getState().settings;
@@ -58,6 +61,26 @@ export function SettingsPanel() {
       clearTestResult();
     }
   }, [open, settings, clearTestResult]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !useUiStore.getState().confirm) {
+        event.preventDefault();
+        close();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, close]);
+
+  useEffect(() => {
+    if (testResult) {
+      setTesting(false);
+    }
+  }, [testResult]);
 
   if (!open || !provider || !translation || !language) {
     return null;
@@ -124,11 +147,28 @@ export function SettingsPanel() {
   };
 
   const test = () => {
+    if (!valid || testing) {
+      return;
+    }
+    setTesting(true);
     postMessage({
       type: 'testProvider',
       provider,
       ...(apiKey !== null && apiKey.length > 0 ? { apiKey } : {}),
     });
+  };
+
+  const clearKey = async () => {
+    const confirmed = await requestConfirm({
+      title: 'Clear stored API key?',
+      message: 'The key saved in VS Code SecretStorage will be removed. Translation will stop until a new key is set.',
+      confirmLabel: 'Clear key',
+    });
+    if (!confirmed) {
+      return;
+    }
+    setApiKey('');
+    postMessage({ type: 'settings', apiKey: '' });
   };
 
   return (
@@ -202,6 +242,7 @@ export function SettingsPanel() {
               type="text"
               value={provider.baseUrl}
               placeholder="https://api.openai.com/v1"
+              title="Base URL of the OpenAI-compatible API endpoint"
               spellCheck={false}
               onChange={(event) => updateProvider({ baseUrl: event.target.value })}
               disabled={provider.kind === 'mock'}
@@ -213,6 +254,7 @@ export function SettingsPanel() {
               type="text"
               value={provider.model}
               placeholder="model name"
+              title="Model name expected by the provider's API"
               spellCheck={false}
               onChange={(event) => updateProvider({ model: event.target.value })}
               disabled={provider.kind === 'mock'}
@@ -227,6 +269,7 @@ export function SettingsPanel() {
                 max={2}
                 step={0.1}
                 value={provider.temperature}
+                title="Sampling temperature: 0 is deterministic, 2 is more varied"
                 onChange={(event) => updateProvider({ temperature: Number(event.target.value) })}
               />
             </label>
@@ -237,6 +280,7 @@ export function SettingsPanel() {
                 min={1000}
                 step={1000}
                 value={provider.timeoutMs}
+                title="Maximum time to wait for each translation request"
                 onChange={(event) => updateProvider({ timeoutMs: Number(event.target.value) })}
               />
             </label>
@@ -247,6 +291,7 @@ export function SettingsPanel() {
               type="password"
               value={apiKey ?? ''}
               placeholder={providerState?.hasApiKey ? '•••••• stored securely' : 'not set'}
+              title="Stored in VS Code SecretStorage, never written to settings or logs"
               onChange={(event) => setApiKey(event.target.value)}
               disabled={provider.kind === 'mock'}
             />
@@ -256,17 +301,16 @@ export function SettingsPanel() {
             stored value is never sent back to this panel.
           </p>
           <div className="settings-inline-actions">
-            <button type="button" onClick={test}>
-              Test connection
+            <button
+              type="button"
+              disabled={!valid || testing}
+              title="Send a short test request to the configured provider"
+              onClick={test}
+            >
+              {testing ? 'Testing…' : 'Test connection'}
             </button>
             {providerState?.hasApiKey ? (
-              <button
-                type="button"
-                className="danger"
-                onClick={() => {
-                  postMessage({ type: 'settings', apiKey: '' });
-                }}
-              >
+              <button type="button" className="danger" title="Remove the key stored in SecretStorage" onClick={() => void clearKey()}>
                 Clear stored key
               </button>
             ) : null}
@@ -275,6 +319,9 @@ export function SettingsPanel() {
             <div className={testResult.ok ? 'test-ok' : 'test-fail'}>{testResult.message}</div>
           ) : null}
           {!baseUrlValid ? <div className="field-error">Base URL must start with http:// or https://.</div> : null}
+          {provider.kind !== 'mock' && (!provider.model.trim() || !provider.baseUrl.trim()) ? (
+            <div className="field-error">Enter a model name and base URL, or choose Mock (no API key).</div>
+          ) : null}
         </section>
 
         <section className="settings-section">
@@ -311,6 +358,7 @@ export function SettingsPanel() {
                   min={0}
                   step={50}
                   value={translation.debounceMs}
+                  title="Wait time after typing before an automatic translation is queued"
                   onChange={(event) => updateTranslation({ debounceMs: Number(event.target.value) })}
                 />
               </label>
@@ -321,6 +369,7 @@ export function SettingsPanel() {
                   min={1}
                   max={16}
                   value={translation.maxConcurrency}
+                  title="Maximum number of translation requests running at the same time"
                   onChange={(event) => updateTranslation({ maxConcurrency: Number(event.target.value) })}
                 />
               </label>
@@ -331,6 +380,7 @@ export function SettingsPanel() {
                   min={0}
                   max={10}
                   value={translation.contextBlocks}
+                  title="Number of neighbouring blocks sent as context with each request"
                   onChange={(event) => updateTranslation({ contextBlocks: Number(event.target.value) })}
                 />
               </label>
@@ -341,6 +391,7 @@ export function SettingsPanel() {
                   min={0}
                   max={5}
                   value={translation.retryCount}
+                  title="Number of retries after a failed translation request"
                   onChange={(event) => updateTranslation({ retryCount: Number(event.target.value) })}
                 />
               </label>

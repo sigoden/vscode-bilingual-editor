@@ -52,6 +52,15 @@ export function LanguageSelect({ value, label, onChange, disabled, otherValue }:
     }
   };
 
+  const trimmed = draft.trim();
+  const invalidReason = !trimmed
+    ? 'Enter a language tag, for example en or zh-CN.'
+    : trimmed === otherValue
+      ? 'The two panes must use different languages.'
+      : !LANGUAGE_TAG.test(trimmed)
+        ? 'Use a BCP-47 language tag, for example en or zh-CN.'
+        : undefined;
+
   return (
     <label className="language-select">
       <input
@@ -60,6 +69,8 @@ export function LanguageSelect({ value, label, onChange, disabled, otherValue }:
         list={listId}
         disabled={disabled}
         spellCheck={false}
+        aria-invalid={invalidReason ? true : undefined}
+        title={invalidReason ?? 'Enter a BCP-47 language tag (e.g. en, zh-CN)'}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {

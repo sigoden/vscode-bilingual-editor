@@ -63,25 +63,42 @@ export function Toolbar({
           onChange={(value) => onSetLanguages(undefined, value)}
         />
       </div>
-      <div className={`${chipClass} provider-chip`} title={provider?.reason ?? providerLabel(provider)}>
+      <div
+        className={`${chipClass} provider-chip`}
+        title={provider?.reason || providerLabel(provider)}
+      >
         {providerLabel(provider)}
       </div>
       <div className="toolbar-actions">
         <button
           type="button"
-          onClick={onSyncFromMarkdown}
+          onClick={onRetranslateAll}
           disabled={readOnly}
-          title="Sync updates from the source Markdown file into the primary column"
+          title="Send every translation unit to the configured provider again. This may incur API costs."
         >
-          Sync
-        </button>
-        <button type="button" onClick={onRetranslateAll}>
           Retranslate
         </button>
-        <button type="button" onClick={openSettings}>
+        <button
+          type="button"
+          onClick={onSyncFromMarkdown}
+          disabled={readOnly}
+          title="Apply updates from the source Markdown file to the primary column. Existing translations are kept."
+        >
+          Sync from Source
+        </button>
+        <button type="button" onClick={openSettings} title="Open editor settings">
           Settings
         </button>
-        <span className={`save-chip ${dirty ? 'is-dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
+        <span
+          className={`save-chip ${dirty ? 'is-dirty' : ''}`}
+          title={
+            dirty
+              ? 'Changes are queued for write-back to the document.'
+              : 'All changes have been written to the document.'
+          }
+        >
+          {dirty ? 'Unsaved' : 'Saved'}
+        </span>
       </div>
     </header>
   );

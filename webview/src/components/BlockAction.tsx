@@ -190,7 +190,7 @@ export function BlockAction({ editor, doc, lang, activeBlockId, composing, readO
       <button
         type="button"
         className="block-action-button"
-        aria-label="Open translation action"
+        aria-label="Open translation actions for this block"
         title={title}
         disabled={disabled}
         onClick={() => setMenuOpen((open) => !open)}

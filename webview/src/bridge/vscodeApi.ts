@@ -28,6 +28,7 @@ export function onHostMessage(handler: (message: HostMessage) => void): () => vo
 export interface SavedViewState {
   // Older sessions stored only the block id; treat that as a zero offset.
   scroll?: Record<string, ScrollAnchor | string>;
+  dismissedBanners?: Record<string, boolean>;
 }
 
 export function getSavedState<T>(): T | undefined {

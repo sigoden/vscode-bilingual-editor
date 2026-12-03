@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { getSavedState, saveState, type SavedViewState } from '../bridge/vscodeApi';
 import type { ScrollAnchor } from '../editor/applyRemote';
 
 export interface ConfirmRequest {
@@ -40,7 +41,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   activeBlockId: null,
   selectedBlock: null,
   scrollRequest: null,
-  dismissedBanners: {},
+  dismissedBanners: getSavedState<SavedViewState>()?.dismissedBanners ?? {},
   openSettings: () => set({ settingsOpen: true }),
   closeSettings: () => set({ settingsOpen: false }),
   requestConfirm: (request) =>
@@ -66,5 +67,10 @@ export const useUiStore = create<UiState>((set, get) => ({
       },
     })),
   dismissBanner: (id) =>
-    set((state) => ({ dismissedBanners: { ...state.dismissedBanners, [id]: true } })),
+    set((state) => {
+      const dismissedBanners = { ...state.dismissedBanners, [id]: true };
+      const saved = getSavedState<SavedViewState>() ?? {};
+      saveState({ ...saved, dismissedBanners });
+      return { dismissedBanners };
+    }),
 }));

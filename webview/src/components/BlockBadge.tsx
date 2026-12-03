@@ -167,21 +167,23 @@ export function BlockBadge({ editor, lang, doc, statuses, errors }: BlockBadgePr
           <div className="block-popover-actions">
             <button
               type="button"
+              title={`Translate this block from ${lang} into the other pane`}
               onClick={() => {
                 postMessage({ type: 'retranslate', unitIds: [selected.blockId], sourceLang: lang });
                 setSelected(null);
               }}
             >
-              Retranslate block
+              Translate to other pane
             </button>
             <button
               type="button"
+              title={`Copy this block's ${lang} text to the clipboard`}
               onClick={() => {
                 postMessage({ type: 'copySource', unitId: selected.blockId, lang });
                 setSelected(null);
               }}
             >
-              Copy source
+              Copy text
             </button>
           </div>
         </div>

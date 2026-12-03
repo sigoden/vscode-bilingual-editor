@@ -129,7 +129,7 @@ export function App() {
   }, [openSettings]);
 
   useEffect(() => {
-    if (!toast) {
+    if (!toast || toast.level === 'error') {
       return;
     }
     const timer = setTimeout(() => setToast(null), 5000);
@@ -174,10 +174,10 @@ export function App() {
       const status = statuses[id] as BlockStatus | undefined;
       return status && status !== 'synced';
     }).length;
-    if (stale > 10) {
+    if (stale > 0) {
       const confirmed = await requestConfirm({
         title: 'Retranslate document?',
-        message: `${stale} blocks are not synced. This will send them to the configured provider.`,
+        message: `${stale} of ${ids.length} translation units are not synced. Every unit will be sent to the configured provider again, which may incur API costs.`,
         confirmLabel: 'Retranslate',
       });
       if (!confirmed) {
@@ -208,15 +208,26 @@ export function App() {
                 ? [
                     {
                       label: 'Undo last write',
+                      title: 'Undo the last write to this document and restore its previous content',
                       onClick: () => postMessage({ type: 'command', command: 'undo' }),
                       primary: true,
                     },
                   ]
                 : []),
               ...(canRevert
-                ? [{ label: 'Revert to last valid state', onClick: () => postMessage({ type: 'revert' }) }]
+                ? [
+                    {
+                      label: 'Revert to last valid state',
+                      title: 'Replace the document with the last known valid content',
+                      onClick: () => postMessage({ type: 'revert' }),
+                    },
+                  ]
                 : []),
-              { label: 'Open as Text', onClick: () => postMessage({ type: 'openAsText' }) },
+              {
+                label: 'Open as Text',
+                title: 'Open the raw document in the default text editor',
+                onClick: () => postMessage({ type: 'openAsText' }),
+              },
             ]}
           />
         ) : null}
@@ -224,7 +235,9 @@ export function App() {
           <Banner
             kind="warning"
             message="Translation is not configured. Add a provider, model and API key to start translating."
-            actions={[{ label: 'Configure', onClick: openSettings, primary: true }]}
+            actions={[
+              { label: 'Configure', title: 'Open settings and choose a translation provider', onClick: openSettings, primary: true },
+            ]}
             onDismiss={() => dismissBanner('provider')}
           />
         ) : null}
@@ -239,7 +252,14 @@ export function App() {
           <Banner
             kind="error"
             message={`Translation is paused: ${provider.reason ?? 'too many provider failures'}.`}
-            actions={[{ label: 'Resume', onClick: () => postMessage({ type: 'resume' }), primary: true }]}
+            actions={[
+              {
+                label: 'Resume',
+                title: 'Clear the failure counter and resume automatic translation',
+                onClick: () => postMessage({ type: 'resume' }),
+                primary: true,
+              },
+            ]}
           />
         ) : null}
       </div>
@@ -270,8 +290,21 @@ export function App() {
       <SettingsPanel />
       <ConfirmDialog />
       {toast ? (
-        <div className={`toast toast-${toast.level}`} onClick={() => setToast(null)}>
-          {toast.message}
+        <div
+          className={`toast toast-${toast.level}`}
+          role={toast.level === 'error' ? 'alert' : 'status'}
+          aria-live={toast.level === 'error' ? 'assertive' : 'polite'}
+        >
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            className="icon-button toast-close"
+            aria-label="Dismiss notification"
+            title="Dismiss notification"
+            onClick={() => setToast(null)}
+          >
+            ×
+          </button>
         </div>
       ) : null}
     </div>
