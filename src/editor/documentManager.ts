@@ -2,10 +2,15 @@ import * as vscode from 'vscode';
 import { DocumentSession } from './documentSession';
 import { logError } from '../utils/log';
 
+export interface PendingMarkdownSync {
+  sourceUri: vscode.Uri;
+}
+
 export class DocumentManager implements vscode.Disposable {
   private readonly sessions = new Map<string, DocumentSession>();
   private readonly creating = new Map<string, Promise<DocumentSession>>();
   private readonly importPrompts = new Set<string>();
+  private readonly syncOnOpen = new Map<string, PendingMarkdownSync>();
   private active: DocumentSession | undefined;
   private disposed = false;
 
@@ -78,6 +83,21 @@ export class DocumentManager implements vscode.Disposable {
     return this.importPrompts.delete(uri.toString());
   }
 
+  /** Requests a Markdown sync as soon as the target document's custom editor is ready. */
+  markSyncOnOpen(uri: vscode.Uri, sourceUri: vscode.Uri): void {
+    this.syncOnOpen.set(uri.toString(), { sourceUri });
+  }
+
+  cancelSyncOnOpen(uri: vscode.Uri): void {
+    this.syncOnOpen.delete(uri.toString());
+  }
+
+  consumeSyncOnOpen(uri: vscode.Uri): PendingMarkdownSync | undefined {
+    const pending = this.syncOnOpen.get(uri.toString());
+    this.syncOnOpen.delete(uri.toString());
+    return pending;
+  }
+
   setActive(session: DocumentSession): void {
     this.active = session;
   }
@@ -110,5 +130,6 @@ export class DocumentManager implements vscode.Disposable {
     this.sessions.clear();
     this.creating.clear();
     this.importPrompts.clear();
+    this.syncOnOpen.clear();
   }
 }

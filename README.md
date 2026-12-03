@@ -42,7 +42,9 @@ Your API key is kept by VS Code's secure storage, not in your settings file. You
 
 ### Open an existing Markdown file
 
-Run **Bilingual Editor: Import Markdown** and pick a `.md` file. The source language is detected automatically: documents written in the primary language target the second language, while documents in any other language are translated into the primary language. If the text is too short to detect reliably, the detected value is pre-filled in the source language prompt for you to confirm. Unconfigured languages are asked for in the same way. Save the result as a `.bilingual.json` document; the original Markdown file is left untouched.
+Run **Bilingual Editor: Import Markdown** and pick a `.md` file. The source language is detected automatically: documents written in the primary language target the second language, while documents in any other language are translated into the primary language. If the text is too short to detect reliably, the detected value is pre-filled in the source language prompt for you to confirm. Unconfigured languages are asked for in the same way. The result is written under `.bilingual/` in the workspace folder that owns the Markdown file: `docs/guide.md` becomes `.bilingual/docs/guide.bilingual.json`. The original Markdown file is left untouched.
+
+Import never overwrites a document. If the target file already exists, it is opened and synced from the Markdown you picked, with the same Apply confirmation as **Sync from Source**. A `.bilingual.json` file next to the Markdown takes priority, so documents created by older versions are reused instead of duplicated.
 
 ## Working with the editor
 
@@ -66,6 +68,7 @@ Markdown support covers headings, paragraphs, quotes, lists, tables, code blocks
 - Bilingual Markdown is not a separate file format. The `.bilingual.json` document is the source of truth, and Markdown export is a one-way copy.
 - Images are referenced, not copied. The image itself stays as-is, while its alt text can be translated.
 - There is no cloud sync, account or collaboration yet. Keep the file wherever you normally keep your work.
+- `bilingualEditor.import.outputDirectory` sets where imports are written, relative to the workspace folder that owns the Markdown file. Leave it empty to keep files next to the Markdown with the historic naming. Imported files are ordinary workspace files and are not added to `.gitignore`.
 - Undo steps follow saves rather than individual keystrokes, and history is kept for the open editor session.
 
 ## Privacy

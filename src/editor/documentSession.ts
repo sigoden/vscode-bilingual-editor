@@ -453,9 +453,23 @@ export class DocumentSession implements vscode.Disposable {
       uri = chosen;
     }
 
+    await this.syncFromMarkdown(uri);
+  }
+
+  /**
+   * Reads a known Markdown source and applies it to the primary side. Unlike
+   * syncFromSourceMarkdown this never opens a file picker, so imports can reuse
+   * an existing document and sync it from the file the user just picked.
+   */
+  async syncFromMarkdown(sourceUri: vscode.Uri): Promise<void> {
+    if (this.disposed || this.readOnly || this.invalid) {
+      this.toastToAll('warning', 'This document is read-only and cannot sync Markdown.');
+      return;
+    }
+
     let markdown: string;
     try {
-      const bytes = await vscode.workspace.fs.readFile(uri);
+      const bytes = await vscode.workspace.fs.readFile(sourceUri);
       markdown = new TextDecoder().decode(bytes);
     } catch (error) {
       logError('Reading source Markdown failed.', error);
@@ -466,15 +480,21 @@ export class DocumentSession implements vscode.Disposable {
     if (this.disposed || this.readOnly || this.invalid) {
       return;
     }
-    const encoded = encodeSourceMarkdownPath(this.uri, uri);
-    await this.applyMarkdownSource(markdown, path.basename(uri.fsPath), encoded);
+    const encoded = encodeSourceMarkdownPath(this.uri, sourceUri);
+    const previous = this.model.meta.sourceMarkdownPath;
+    if (previous && previous !== encoded) {
+      const oldUri = resolveSourceMarkdownPath(this.uri, previous);
+      const oldName = oldUri ? path.basename(oldUri.fsPath) : previous;
+      this.toastToAll('info', `Source Markdown changed from ${oldName} to ${path.basename(sourceUri.fsPath)}.`);
+    }
+    await this.applyMarkdownSource(markdown, path.basename(sourceUri.fsPath), encoded);
     // A cancelled or unchanged load still remembers the chosen source file.
     if (!this.disposed && !this.readOnly && !this.invalid && this.model.meta.sourceMarkdownPath !== encoded) {
       this.model.meta.sourceMarkdownPath = encoded;
       this.model.meta.updatedAt = new Date().toISOString();
       this.persistence.schedule();
     }
-    logInfo(`Loaded source Markdown for ${this.uri.fsPath} from ${uri.fsPath}.`);
+    logInfo(`Loaded source Markdown for ${this.uri.fsPath} from ${sourceUri.fsPath}.`);
   }
 
   /**

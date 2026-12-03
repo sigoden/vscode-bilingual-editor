@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { ProviderConfig } from '../translation/translator';
 import { normalizeLangCode } from '../language/code';
+import { DEFAULT_IMPORT_DIRECTORY } from '../editor/importTargetPath';
 
 export interface TranslationSettings {
   autoTranslate: boolean;
@@ -25,12 +26,18 @@ export interface DebugSettings {
   logContent: boolean;
 }
 
+export interface ImportSettings {
+  /** Relative to the workspace folder that owns the source Markdown. Empty keeps the legacy sibling layout. */
+  outputDirectory: string;
+}
+
 export interface AllSettings {
   provider: ProviderConfig;
   translation: TranslationSettings;
   language: LanguageSettings;
   ui: UiSettings;
   debug: DebugSettings;
+  import: ImportSettings;
 }
 
 export interface PublicSettings {
@@ -86,6 +93,9 @@ export function readSettings(): AllSettings {
     },
     debug: {
       logContent: config.get<boolean>('debugLogContent', false),
+    },
+    import: {
+      outputDirectory: config.get<string>('import.outputDirectory', DEFAULT_IMPORT_DIRECTORY),
     },
   };
 }

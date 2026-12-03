@@ -16,6 +16,8 @@ await writeFile(
     {
       'bilingualEditor.provider.kind': 'mock',
       'bilingualEditor.translation.autoTranslate': true,
+      'bilingualEditor.language.primaryLang': 'en',
+      'bilingualEditor.language.secondLang': 'zh-CN',
     },
     null,
     2,

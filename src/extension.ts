@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { DocumentManager } from './editor/documentManager';
 import { BilingualEditorProvider } from './editor/bilingualEditorProvider';
 import { encodeSourceMarkdownPath } from './editor/markdownSource';
+import { legacyImportTargetPath, workspaceImportTargetPath } from './editor/importTargetPath';
 import { VIEW_TYPE } from './editor/protocol';
 import { createStarterDocument, migrate } from './document/migration';
 import { serializeDocument } from './document/serialize';
@@ -98,9 +99,41 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
         defaultUri: activeMarkdownUri(),
       })
     )?.[0];
-  if (!selected) {
+  if (!selected || selected.scheme !== 'file') {
     return;
   }
+
+  const folder = vscode.workspace.getWorkspaceFolder(selected);
+  const outputDirectory = readSettings().import.outputDirectory;
+  const legacy = legacyImportTargetPath(selected.fsPath);
+  const managed = workspaceImportTargetPath({
+    workspaceFolder: folder?.uri.fsPath,
+    sourcePath: selected.fsPath,
+    outputDirectory,
+  });
+
+  // An existing document wins: the legacy sibling first, then the managed path.
+  for (const candidate of [legacy, ...(managed ? [managed] : [])]) {
+    const uri = vscode.Uri.file(candidate);
+    try {
+      const stat = await vscode.workspace.fs.stat(uri);
+      if (!(stat.type & vscode.FileType.File)) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    manager?.markSyncOnOpen(uri, selected);
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
+    } catch (error) {
+      manager?.cancelSyncOnOpen(uri);
+      logError('Opening an existing bilingual document failed.', error);
+    }
+    void context;
+    return;
+  }
+
   let markdown: string;
   try {
     const bytes = await vscode.workspace.fs.readFile(selected);
@@ -125,12 +158,8 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
     }),
   );
 
-  const baseName = path.basename(selected.fsPath, path.extname(selected.fsPath));
-  const chosen = await saveDialog(`${baseName}.bilingual.json`, 'Bilingual JSON', ['json'], selected);
-  if (!chosen) {
-    return;
-  }
-  const uri = ensureBilingualFileName(chosen);
+  const uri = vscode.Uri.file(managed ?? legacy);
+  await ensureParentDirectory(uri);
   document.meta.sourceMarkdownPath = encodeSourceMarkdownPath(uri, selected);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(document)));
   manager?.markImportPromptOnOpen(uri);
@@ -224,6 +253,19 @@ async function promptForApiKey(context: vscode.ExtensionContext): Promise<boolea
   logInfo('API key stored in SecretStorage.');
   void vscode.window.showInformationMessage('Bilingual Editor API key saved.');
   return true;
+}
+
+async function ensureParentDirectory(uri: vscode.Uri): Promise<void> {
+  const directory = path.dirname(uri.fsPath);
+  const root = path.parse(directory).root;
+  let current = root;
+  for (const segment of directory.slice(root.length).split(path.sep)) {
+    if (segment.length === 0) {
+      continue;
+    }
+    current = path.join(current, segment);
+    await vscode.workspace.fs.createDirectory(vscode.Uri.file(current));
+  }
 }
 
 function ensureBilingualFileName(uri: vscode.Uri): vscode.Uri {

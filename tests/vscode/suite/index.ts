@@ -2,6 +2,8 @@ import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { markdownToDocument } from '../../../src/document/markdown/import';
+import { serializeDocument } from '../../../src/document/serialize';
 
 const COMMANDS = [
   'bilingualEditor.newDocument',
@@ -88,4 +90,49 @@ export async function run(): Promise<void> {
   crlfEdit.insert(crlfUri, new vscode.Position(0, 0), 'line\nbreak\n');
   assert.ok(await vscode.workspace.applyEdit(crlfEdit), 'CRLF edit should apply');
   assert.strictEqual(crlfDocument.getText(), 'line\r\nbreak\r\none\r\ntwo\r\n');
+
+  const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(workspaceFolder, 'test workspace should be open');
+  const docs = vscode.Uri.joinPath(workspaceFolder.uri, 'docs');
+  await vscode.workspace.fs.createDirectory(docs);
+  const markdown =
+    'Hello from the integration test. This sentence is long enough for language detection to identify English confidently.\n';
+  const markdownUri = vscode.Uri.joinPath(docs, 'guide.md');
+  await vscode.workspace.fs.writeFile(markdownUri, new TextEncoder().encode(markdown));
+
+  await vscode.commands.executeCommand('bilingualEditor.importMarkdown', markdownUri);
+  await delay(300);
+
+  const imported = vscode.Uri.joinPath(workspaceFolder.uri, '.bilingual', 'docs', 'guide.bilingual.json');
+  const importedText = new TextDecoder().decode(await vscode.workspace.fs.readFile(imported));
+  const parsed = JSON.parse(importedText) as { meta: { sourceMarkdownPath?: string } };
+  assert.strictEqual(parsed.meta.sourceMarkdownPath, 'docs/guide.md');
+  assert.ok(importedText.includes('Hello from the integration test.'));
+  await assert.rejects(
+    () => vscode.workspace.fs.stat(vscode.Uri.joinPath(docs, 'guide.bilingual.json')),
+    'import should not create a legacy sibling',
+  );
+
+  // Re-importing reuses the document and syncs it, without overwriting the file.
+  await vscode.commands.executeCommand('bilingualEditor.importMarkdown', markdownUri);
+  await delay(300);
+  assert.strictEqual(new TextDecoder().decode(await vscode.workspace.fs.readFile(imported)), importedText);
+
+  // An existing sibling from an older version wins over the managed path.
+  const legacyMarkdown = vscode.Uri.joinPath(docs, 'legacy.md');
+  await vscode.workspace.fs.writeFile(legacyMarkdown, new TextEncoder().encode(markdown));
+  const legacy = vscode.Uri.joinPath(docs, 'legacy.bilingual.json');
+  const seed = markdownToDocument(markdown, { lang: 'en', secondaryLang: 'zh-CN' });
+  await vscode.workspace.fs.writeFile(legacy, new TextEncoder().encode(serializeDocument(seed)));
+  await vscode.commands.executeCommand('bilingualEditor.importMarkdown', legacyMarkdown);
+  await delay(500);
+  await assert.rejects(
+    () => vscode.workspace.fs.stat(vscode.Uri.joinPath(workspaceFolder.uri, '.bilingual', 'docs', 'legacy.bilingual.json')),
+    'the legacy sibling should be reused instead of creating a managed file',
+  );
+  const openedLegacy = await vscode.workspace.openTextDocument(legacy);
+  assert.ok(
+    openedLegacy.getText().includes('docs/legacy.md'),
+    'reuse should sync and record the source',
+  );
 }
