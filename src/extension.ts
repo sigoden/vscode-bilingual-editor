@@ -12,7 +12,7 @@ import { setApiKey } from './config/secrets';
 import { readSettings, saveProviderKind } from './config/settings';
 import { resolveDocumentLanguages, validateLang } from './config/languagePrompt';
 import { detectDocumentLanguage } from './language/detect';
-import { disposeLog, getLogChannel, logError, logInfo } from './utils/log';
+import { disposeLog, logError, logInfo } from './utils/log';
 
 let manager: DocumentManager | undefined;
 
@@ -34,15 +34,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bilingualEditor.exportTargetMarkdown', () =>
       exportMarkdown('secondary'),
     ),
-    vscode.commands.registerCommand('bilingualEditor.retranslateDocument', async () => {
-      const session = manager?.getActive();
-      if (!session) {
-        void vscode.window.showWarningMessage('Open a bilingual document first.');
-        return;
-      }
-      session.retranslateDocument();
-      logInfo(`Retranslate requested for ${session.uri.fsPath}.`);
-    }),
     vscode.commands.registerCommand('bilingualEditor.configureProvider', async () => {
       const session = manager?.getActive();
       if (session) {
@@ -54,11 +45,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bilingualEditor.setApiKey', async () => {
       await promptForApiKey(context);
     }),
-    vscode.commands.registerCommand('bilingualEditor.resumeTranslation', () => {
-      logInfo('Resume translation requested.');
-      manager?.resumeAll();
-    }),
-    vscode.commands.registerCommand('bilingualEditor.showLogs', () => getLogChannel().show(true)),
   );
 
   context.subscriptions.push(

@@ -56,33 +56,16 @@
         "title": "Bilingual Editor: Export Target Markdown"
       },
       {
-        "command": "bilingualEditor.retranslateDocument",
-        "title": "Bilingual Editor: Retranslate Document"
-      },
-      {
         "command": "bilingualEditor.configureProvider",
         "title": "Bilingual Editor: Configure Provider"
       },
       {
         "command": "bilingualEditor.setApiKey",
         "title": "Bilingual Editor: Set API Key"
-      },
-      {
-        "command": "bilingualEditor.resumeTranslation",
-        "title": "Bilingual Editor: Resume Translation"
-      },
-      {
-        "command": "bilingualEditor.showLogs",
-        "title": "Bilingual Editor: Show Logs"
       }
     ],
     "menus": {
       "editor/title": [
-        {
-          "command": "bilingualEditor.retranslateDocument",
-          "when": "activeCustomEditorId == 'bilingualEditor.editor'",
-          "group": "navigation"
-        },
         {
           "command": "bilingualEditor.exportSourceMarkdown",
           "when": "activeCustomEditorId == 'bilingualEditor.editor'",

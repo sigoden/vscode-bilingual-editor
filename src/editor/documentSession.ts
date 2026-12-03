@@ -359,10 +359,6 @@ export class DocumentSession implements vscode.Disposable {
     );
   }
 
-  retranslateDocument(): void {
-    this.retranslateAll();
-  }
-
   /**
    * Asks once, after an import opens, whether the imported document should be
    * translated. Import itself never calls the provider; only an explicit
@@ -601,11 +597,6 @@ export class DocumentSession implements vscode.Disposable {
     for (const view of this.views.values()) {
       this.post(view.webview, { type: 'openSettings' });
     }
-  }
-
-  resumeTranslation(): void {
-    this.queue?.resume();
-    this.broadcastStatuses();
   }
 
   async reloadSettings(): Promise<void> {

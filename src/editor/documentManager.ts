@@ -102,12 +102,6 @@ export class DocumentManager implements vscode.Disposable {
     await Promise.all(this.all().map((session) => session.reloadSettings()));
   }
 
-  resumeAll(): void {
-    for (const session of this.all()) {
-      session.resumeTranslation();
-    }
-  }
-
   dispose(): void {
     this.disposed = true;
     for (const session of this.sessions.values()) {

@@ -8,11 +8,8 @@ const COMMANDS = [
   'bilingualEditor.importMarkdown',
   'bilingualEditor.exportSourceMarkdown',
   'bilingualEditor.exportTargetMarkdown',
-  'bilingualEditor.retranslateDocument',
   'bilingualEditor.configureProvider',
   'bilingualEditor.setApiKey',
-  'bilingualEditor.resumeTranslation',
-  'bilingualEditor.showLogs',
 ];
 
 function delay(ms: number): Promise<void> {
@@ -91,7 +88,4 @@ export async function run(): Promise<void> {
   crlfEdit.insert(crlfUri, new vscode.Position(0, 0), 'line\nbreak\n');
   assert.ok(await vscode.workspace.applyEdit(crlfEdit), 'CRLF edit should apply');
   assert.strictEqual(crlfDocument.getText(), 'line\r\nbreak\r\none\r\ntwo\r\n');
-
-  await vscode.commands.executeCommand('bilingualEditor.showLogs');
-  await vscode.commands.executeCommand('bilingualEditor.resumeTranslation');
 }
