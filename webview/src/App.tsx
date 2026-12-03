@@ -241,13 +241,6 @@ export function App() {
             onDismiss={() => dismissBanner('provider')}
           />
         ) : null}
-        {!invalid && provider?.configured && !dismissed['privacy'] ? (
-          <Banner
-            kind="info"
-            message="Document content is sent only to your configured translation provider when a block needs translation."
-            onDismiss={() => dismissBanner('privacy')}
-          />
-        ) : null}
         {provider?.paused ? (
           <Banner
             kind="error"
