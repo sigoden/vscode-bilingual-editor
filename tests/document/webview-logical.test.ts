@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { getSchema } from '@tiptap/core';
+import { createExtensions } from '../../webview/src/editor/extensions';
 import {
   blocksToLogical,
   editorContentFromModel,
@@ -103,6 +105,41 @@ describe('webview logical conversion', () => {
     const content = fromMarkdownInline('Hello **world**');
     expect(inlineToMarkdown(content)).toBe('Hello **world**');
   });
+
+  it('keeps preserved blank lines through the ProseMirror schema', () => {
+    const doc = documentWith([
+      {
+        id: 'b_list',
+        type: 'bulletList',
+        attrs: { blankBefore: true },
+        children: [
+          {
+            id: 'b_item_one',
+            type: 'listItem',
+            children: [paragraph('b_item_one_p', { en: slot('One') })],
+          },
+          {
+            id: 'b_item_two',
+            type: 'listItem',
+            attrs: { blankBefore: true },
+            children: [paragraph('b_item_two_p', { en: slot('Two') })],
+          },
+        ],
+      },
+    ]);
+
+    const content = editorContentFromModel(doc, 'en');
+    const schema = getSchema(createExtensions());
+    const stateDoc = schema.nodeFromJSON(content);
+    const list = stateDoc.child(0);
+    expect(list.attrs.blankBefore).toBe(true);
+    expect(list.child(0).attrs.blankBefore).toBe(false);
+    expect(list.child(1).attrs.blankBefore).toBe(true);
+
+    const logical = logicalFromPmDocument(content);
+    expect(logical[0]?.attrs).toMatchObject({ blankBefore: true });
+    expect(logical[0]?.children?.[1]?.attrs).toMatchObject({ blankBefore: true });
+  });
 });
 
 describe('webview diff', () => {
@@ -115,6 +152,33 @@ describe('webview diff', () => {
       { kind: 'content', blockId: 'b_one', lang: 'en', baseRevision: 3, content: [{ type: 'text', text: 'Hello!' }] },
     ]);
     expect(diff.revisionUpdates.get('b_one')).toBe(4);
+  });
+
+  it('ignores attribute key order when nothing changed', () => {
+    const prev = blocksToLogical(
+      [
+        {
+          id: 'b_heading',
+          type: 'heading',
+          attrs: { level: 1, blankBefore: true },
+          langs: { en: slot('Title') },
+        },
+      ],
+      'en',
+    );
+    const next = blocksToLogical(
+      [
+        {
+          id: 'b_heading',
+          type: 'heading',
+          attrs: { blankBefore: true, level: 1 },
+          langs: { en: slot('Title') },
+        },
+      ],
+      'en',
+    );
+
+    expect(diffLogical(prev, next, new Map(), 'en').ops).toEqual([]);
   });
 
   it('reports insert, move and remove operations', () => {

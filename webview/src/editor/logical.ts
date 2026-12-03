@@ -158,9 +158,15 @@ export function logicalFromPm(node: PMNode): LogicalNode | null {
   }
   const attrs: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node.attrs ?? {})) {
-    if (key !== 'blockId' && value !== null && value !== undefined) {
-      attrs[key] = value;
+    if (key === 'blockId' || value === null || value === undefined) {
+      continue;
     }
+    // Tiptap keeps the default `false` on every block; only a preserved blank
+    // line carries the attribute so ordinary blocks do not churn the document.
+    if (key === 'blankBefore' && value !== true) {
+      continue;
+    }
+    attrs[key] = value;
   }
 
   switch (node.type) {

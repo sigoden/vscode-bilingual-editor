@@ -244,6 +244,70 @@ export function validateUnitOutput(
   return { ok: true, value: { kind: 'inline', nodes: validation.nodes ?? [] } };
 }
 
+/**
+ * Builds validated output straight from the source slots, for units where no
+ * linguistic translation is needed. Provider-shaped markdown checks (such as
+ * the table delimiter row rule) cannot reject the source text this way.
+ */
+export function sourceAsValidatedOutput(
+  model: BilingualDocument,
+  prepared: PreparedRequest,
+): OutputValidation {
+  const sourceLang = prepared.request.sourceLang;
+  const sourceContent = (id: string): InlineNode[] | null => {
+    const node = findNode(model, id);
+    return node && isLeafBlock(node) ? cloneModel(node.langs[sourceLang]?.content ?? []) : null;
+  };
+
+  if (prepared.unit.kind === 'image-alt') {
+    const image = findNode(model, prepared.unit.id);
+    if (image?.type !== 'image') {
+      return { ok: false, reason: 'image-missing' };
+    }
+    return { ok: true, value: { kind: 'text', text: image.alt[sourceLang]?.text ?? '' } };
+  }
+
+  if (prepared.unit.kind === 'table-row') {
+    const cells: InlineNode[][] = [];
+    for (const blockId of prepared.unit.blockIds) {
+      const content = sourceContent(blockId);
+      if (!content) {
+        return { ok: false, reason: 'table-missing' };
+      }
+      cells.push(content);
+    }
+    return { ok: true, value: { kind: 'tableRow', cells } };
+  }
+
+  if (prepared.unit.kind === 'table') {
+    const table = findNode(model, prepared.unit.id);
+    if (!table || table.type !== 'table') {
+      return { ok: false, reason: 'table-missing' };
+    }
+    const rows: InlineNode[][][] = [];
+    for (const row of table.children) {
+      if (row.type !== 'tableRow') {
+        return { ok: false, reason: 'table-shape' };
+      }
+      const cells: InlineNode[][] = [];
+      for (const cell of row.children) {
+        if (cell.type !== 'tableCell') {
+          return { ok: false, reason: 'table-shape' };
+        }
+        cells.push(cloneModel(cell.langs[sourceLang]?.content ?? []));
+      }
+      rows.push(cells);
+    }
+    return { ok: true, value: { kind: 'table', rows } };
+  }
+
+  const nodes = sourceContent(prepared.unit.id);
+  if (!nodes) {
+    return { ok: false, reason: 'leaf-missing' };
+  }
+  return { ok: true, value: { kind: 'inline', nodes } };
+}
+
 export interface ApplyTranslationResult {
   model: BilingualDocument;
   changedBlocks: BlockNode[];

@@ -3,6 +3,7 @@ import { MockTranslator } from '../../src/translation/mock';
 import {
   buildPreparedRequest,
   collectUnits,
+  isPassthroughSource,
   parseTableRowMarkdown,
   unitSourceText,
 } from '../../src/translation/units';
@@ -169,5 +170,21 @@ describe('translation units', () => {
     expect(prepared?.targetRevisions).toEqual([0]);
     expect(prepared?.request.context.before).toEqual(['First']);
     expect(prepared?.request.context.after).toEqual(['Third']);
+  });
+
+  it('detects sources made only of non-alphanumeric ASCII characters', () => {
+    for (const source of ['!!!', '...', '| ! | ? |', '!  !', '***', '---', '```', '[', '  ! ?  ']) {
+      expect(isPassthroughSource(source)).toBe(true);
+    }
+    for (const source of ['abc!', '123', '你好', '!a!', 'é', '!é!', '', '   ']) {
+      expect(isPassthroughSource(source)).toBe(false);
+    }
+  });
+
+  it('keeps a punctuation-only leaf source unchanged in prepared requests', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('!!!') })]);
+    const prepared = buildPreparedRequest(doc, 'b_one', 'en', 'zh-CN', 0);
+    expect(prepared?.request.source).toBe('!!!');
+    expect(isPassthroughSource(prepared?.request.source ?? '')).toBe(true);
   });
 });

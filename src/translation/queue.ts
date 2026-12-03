@@ -2,6 +2,7 @@ import type { TranslationErrorCode } from '../document/model';
 import { CircuitBreaker, type CircuitState } from './circuitBreaker';
 import { toTranslationError, TranslationError } from './errors';
 import type { PreparedRequest, TranslationResult, Translator } from './translator';
+import { isPassthroughSource } from './units';
 
 export type QueueStatus = 'pending' | 'translating' | 'done' | 'error';
 
@@ -219,6 +220,20 @@ export class TranslationQueue {
       return;
     }
     if (!prepared) {
+      this.completeTask(task, true);
+      this.running -= 1;
+      this.pump();
+      return;
+    }
+
+    if (isPassthroughSource(prepared.request.source)) {
+      const passthrough: PreparedRequest = { ...prepared, passthrough: true };
+      const result: TranslationResult = {
+        target: prepared.request.source,
+        latencyMs: 0,
+        providerId: 'passthrough',
+      };
+      this.options.onResult(passthrough, result, task.seq);
       this.completeTask(task, true);
       this.running -= 1;
       this.pump();

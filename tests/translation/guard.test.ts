@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { applyValidatedTranslation, checkGuard, validateUnitOutput } from '../../src/translation/guard';
+import {
+  applyValidatedTranslation,
+  checkGuard,
+  sourceAsValidatedOutput,
+  validateUnitOutput,
+} from '../../src/translation/guard';
 import { buildPreparedRequest, sha256 } from '../../src/translation/units';
 import { documentWith, paragraph, slot } from '../factories';
+import { inlineToPlainText } from '../../src/document/model';
 import type { BilingualDocument, LeafBlock } from '../../src/document/model';
 
 function preparedFor(doc: BilingualDocument, unitId = 'b_one', force = false) {
@@ -316,5 +322,100 @@ describe('applying validated translation', () => {
     const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
     const prepared = preparedFor(doc);
     expect(prepared.request.sourceHash).toBe(sha256('Hello'));
+  });
+});
+
+describe('passthrough output', () => {
+  it('copies a punctuation-only source into the target slot', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('!!!') })]);
+    const prepared = { ...preparedFor(doc), passthrough: true };
+    const validation = sourceAsValidatedOutput(doc, prepared);
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    const leaf = applied.model.blocks[0] as LeafBlock;
+    expect(leaf.langs['zh-CN']).toMatchObject({
+      revision: 1,
+      origin: 'ai',
+      derivedFrom: { lang: 'en', revision: 1 },
+    });
+    expect(inlineToPlainText(leaf.langs['zh-CN']?.content ?? [])).toBe('!!!');
+    expect(leaf.langs.en?.content).not.toBe(leaf.langs['zh-CN']?.content);
+  });
+
+  it('accepts a delimiter-shaped table row and keeps manual cells', () => {
+    const doc = documentWith([
+      {
+        id: 'b_table',
+        type: 'table',
+        children: [
+          {
+            id: 'b_row_head',
+            type: 'tableRow',
+            children: [
+              { id: 'b_h1', type: 'tableCell', attrs: { header: true }, langs: { en: slot('D') } },
+              { id: 'b_h2', type: 'tableCell', attrs: { header: true }, langs: { en: slot('C') } },
+            ],
+          },
+          {
+            id: 'b_row_body',
+            type: 'tableRow',
+            children: [
+              { id: 'b_body_1', type: 'tableCell', langs: { en: slot('---', { revision: 2 }) } },
+              {
+                id: 'b_body_2',
+                type: 'tableCell',
+                langs: {
+                  en: slot('???', { revision: 3 }),
+                  'zh-CN': slot('Mine', { revision: 1, origin: 'user' }),
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    const prepared = { ...preparedFor(doc, 'b_row_body'), passthrough: true };
+    expect(prepared.request.source).toBe('| \\--- | ??? |');
+    // An unescaped delimiter row would be rejected as provider output.
+    expect(validateUnitOutput(doc, prepared, '| --- | ??? |').ok).toBe(false);
+    const validation = sourceAsValidatedOutput(doc, prepared);
+    expect(validation.ok).toBe(true);
+
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    const table = applied.model.blocks[0];
+    if (table?.type !== 'table' || table.children[1]?.type !== 'tableRow') {
+      throw new Error('No table row');
+    }
+    const [first, second] = table.children[1].children;
+    expect(first).toMatchObject({
+      type: 'tableCell',
+      langs: { 'zh-CN': { origin: 'ai', derivedFrom: { lang: 'en', revision: 2 } } },
+    });
+    expect(inlineToPlainText(first?.type === 'tableCell' ? first.langs['zh-CN']?.content ?? [] : [])).toBe('---');
+    expect(second).toMatchObject({
+      type: 'tableCell',
+      langs: { 'zh-CN': { origin: 'user', revision: 1, derivedFrom: null } },
+    });
+  });
+
+  it('accepts a fence-shaped image alt source', () => {
+    const doc = documentWith([
+      {
+        id: 'b_img',
+        type: 'image',
+        attrs: { src: 'logo.png' },
+        alt: { en: { text: '```', revision: 1, origin: 'import', derivedFrom: null } },
+      },
+    ]);
+    const prepared = { ...preparedFor(doc, 'b_img'), passthrough: true };
+    expect(validateUnitOutput(doc, prepared, '```').ok).toBe(false);
+    const validation = sourceAsValidatedOutput(doc, prepared);
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    const image = applied.model.blocks[0];
+    expect(image).toMatchObject({
+      type: 'image',
+      alt: { 'zh-CN': { text: '```', origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } } },
+    });
   });
 });

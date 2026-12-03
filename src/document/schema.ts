@@ -116,6 +116,8 @@ export const DocumentMetaSchema = z.object({
   primaryLang: LangCodeSchema,
   secondaryLang: LangCodeSchema,
   sourceMarkdownPath: z.string().optional(),
+  frontmatter: z.string().optional(),
+  eol: z.enum(['lf', 'crlf']).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

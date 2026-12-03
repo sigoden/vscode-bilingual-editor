@@ -72,4 +72,6 @@ export interface PreparedRequest {
   force?: boolean;
   /** Hash of read-only context; a header change misses the response cache. */
   contextHash?: string;
+  /** The source needs no linguistic translation; the source text is the result. */
+  passthrough?: boolean;
 }

@@ -250,6 +250,41 @@ describe('translation queue', () => {
     queue.dispose();
   });
 
+  it('returns punctuation-only sources verbatim without calling the provider', async () => {
+    const translate = vi.fn(async (request: Parameters<Translator['translate']>[0]) => result(`T:${request.source}`));
+    const translator: Translator = { id: 'test', translate };
+    const { queue, results, statuses } = makeQueue(translator, { debounceMs: 0 });
+
+    queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared('!!!') });
+    await vi.runAllTimersAsync();
+    expect(translate).not.toHaveBeenCalled();
+    expect(results).toHaveLength(1);
+    expect(results[0]?.result).toMatchObject({ target: '!!!', providerId: 'passthrough' });
+    expect(results[0]?.prepared.passthrough).toBe(true);
+    expect(statuses.at(-1)?.status).toBe('done');
+
+    // A later normal source still reaches the provider; no cache entry was poisoned.
+    queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared('Hello') });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(results[1]?.result.target).toBe('T:Hello');
+    expect(results[1]?.prepared.passthrough).toBeUndefined();
+    queue.dispose();
+  });
+
+  it('still calls the provider when punctuation is mixed with letters, digits or non-ASCII text', async () => {
+    const translate = vi.fn(async (request: Parameters<Translator['translate']>[0]) => result(`T:${request.source}`));
+    const translator: Translator = { id: 'test', translate };
+    const { queue } = makeQueue(translator, { debounceMs: 0 });
+
+    for (const source of ['hi!', '123', '你好', '!a!']) {
+      queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared(source) });
+      await vi.runAllTimersAsync();
+    }
+    expect(translate).toHaveBeenCalledTimes(4);
+    queue.dispose();
+  });
+
   it('pauses the queue after an authentication failure', async () => {
     const translate = vi.fn(async () => {
       throw new TranslationError('auth', 'bad key', false, 401);

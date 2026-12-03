@@ -31,13 +31,25 @@ function imageNode(image: ImageBlock, lang: LangCode): Image {
 }
 
 function rawNode(node: RawBlock): RootContent {
-  if (node.attrs.format === 'json') {
-    return { type: 'html', value: node.attrs.source };
-  }
   return { type: 'html', value: node.attrs.source };
 }
 
+interface SpacedNode {
+  blankBefore?: boolean;
+}
+
+function markBlankBefore<T extends RootContent>(node: T, source: BlockNode): T {
+  if (source.attrs?.blankBefore === true) {
+    (node as T & SpacedNode).blankBefore = true;
+  }
+  return node;
+}
+
 function blockToFlow(node: BlockNode, lang: LangCode): RootContent[] {
+  return blockToFlowNode(node, lang).map((child) => markBlankBefore(child, node));
+}
+
+function blockToFlowNode(node: BlockNode, lang: LangCode): RootContent[] {
   switch (node.type) {
     case 'heading': {
       const level = typeof node.attrs?.level === 'number' ? node.attrs.level : 1;
@@ -103,12 +115,13 @@ function blockToListItem(node: BlockNode, lang: LangCode): ListItem {
     return { type: 'listItem', spread: false, children: [{ type: 'paragraph', children: [] }] };
   }
   const children = node.children.flatMap((child) => blockToFlow(child, lang)) as BlockContent[];
-  return {
+  const item: ListItem = {
     type: 'listItem',
     spread: false,
     ...(typeof node.attrs?.checked === 'boolean' ? { checked: node.attrs.checked } : {}),
     children: children.length > 0 ? children : [{ type: 'paragraph', children: [] }],
   };
+  return markBlankBefore(item, node);
 }
 
 function blockToTable(node: BlockNode, lang: LangCode): Table {

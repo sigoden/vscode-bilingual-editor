@@ -56,6 +56,29 @@ describe('markdown source sync', () => {
     expect(result.model.meta.sourceMarkdownPath).toBe('docs/source.md');
   });
 
+  it('updates frontmatter and end-of-line metadata from the source Markdown', () => {
+    const model = documentWith([
+      paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
+    ]);
+    model.meta.frontmatter = '---\nold: value\n---\n';
+
+    const imported = previewMarkdownSync(
+      model,
+      '---\r\nname: demo\r\n---\r\n\r\nHello\r\n',
+      { sourceLang: 'en', now: NOW },
+    );
+    expect(imported.model.meta.frontmatter).toBe('---\r\nname: demo\r\n---\r\n\r\n');
+    expect(imported.model.meta.eol).toBe('crlf');
+    expect(documentToMarkdown(imported.model, 'en')).toBe('---\r\nname: demo\r\n---\r\n\r\nHello\r\n');
+
+    const cleared = previewMarkdownSync(imported.model, 'Hello\n', {
+      sourceLang: 'en',
+      now: NOW,
+    });
+    expect(cleared.model.meta.frontmatter).toBeUndefined();
+    expect(cleared.model.meta.eol).toBeUndefined();
+  });
+
   it('updates an edited paragraph in place and keeps its translation', () => {
     const model = documentWith([
       paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
@@ -432,5 +455,46 @@ describe('markdown source sync', () => {
     expect(() =>
       previewMarkdownSync(model, 'Bonjour\n', { sourceLang: 'fr', now: NOW }),
     ).toThrow(/not configured/);
+  });
+
+  it('keeps list spacing through an unchanged sync', () => {
+    const source = [
+      '- One',
+      '',
+      '  ```bash',
+      '  echo hi',
+      '  ```',
+      '',
+      '  After the code.',
+      '',
+      '- Two',
+      '',
+    ].join('\n');
+    const imported = markdownToDocument(source, { lang: 'en', now: NOW });
+
+    const result = previewMarkdownSync(imported, source, {
+      sourceLang: 'en',
+      now: NOW,
+    });
+
+    expect(result.changed).toBe(false);
+    expect(documentToMarkdown(result.model, 'en')).toBe(source);
+    const list = result.model.blocks[0] as ContainerBlock;
+    expect(list.children[1]?.attrs).toMatchObject({ blankBefore: true });
+    expect((list.children[0] as ContainerBlock).children[1]?.attrs).toMatchObject({
+      blankBefore: true,
+    });
+  });
+
+  it('keeps list spacing after editing an item', () => {
+    const imported = markdownToDocument('- One\n\n- Two\n', { lang: 'en', now: NOW });
+
+    const result = previewMarkdownSync(imported, '- One changed\n\n- Two\n', {
+      sourceLang: 'en',
+      now: NOW,
+    });
+
+    expect(result.changed).toBe(true);
+    expect(documentToMarkdown(result.model, 'en')).toBe('- One changed\n\n- Two\n');
   });
 });

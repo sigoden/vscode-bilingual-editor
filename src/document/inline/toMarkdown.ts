@@ -15,6 +15,29 @@ const MARK_ORDER: Record<string, number> = {
 
 export const markdownProcessor = unified().use(remarkParse).use(remarkGfm);
 
+/**
+ * Lists are serialized tight by default. `blankBefore` on a list item or on a
+ * block inside a list item restores the blank line that was present in the
+ * imported Markdown, which `spread` alone cannot express for irregular lists.
+ */
+function joinBlankBefore(_left: unknown, right: unknown, parent: unknown): boolean | undefined {
+  if (!parent || typeof parent !== 'object') {
+    return undefined;
+  }
+  const type = (parent as { type?: unknown }).type;
+  if (type !== 'list' && type !== 'listItem') {
+    return undefined;
+  }
+  if (
+    right &&
+    typeof right === 'object' &&
+    (right as { blankBefore?: unknown }).blankBefore === true
+  ) {
+    return true;
+  }
+  return undefined;
+}
+
 export const markdownStringifier = unified().use(remarkGfm).use(remarkStringify, {
   bullet: '-',
   emphasis: '*',
@@ -29,6 +52,7 @@ export const markdownStringifier = unified().use(remarkGfm).use(remarkStringify,
   incrementListMarker: true,
   tablePipeAlign: true,
   tableCellPadding: true,
+  join: [joinBlankBefore],
 } as never);
 
 export function sortMarks(marks: Mark[] | undefined): Mark[] {

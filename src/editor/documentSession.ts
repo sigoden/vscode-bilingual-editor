@@ -37,6 +37,7 @@ import type { TranslationError } from '../translation/errors';
 import {
   applyValidatedTranslation,
   checkGuard,
+  sourceAsValidatedOutput,
   validateUnitOutput,
 } from '../translation/guard';
 import {
@@ -1162,7 +1163,9 @@ export class DocumentSession implements vscode.Disposable {
       return;
     }
 
-    const validation = validateUnitOutput(this.model, prepared, result.target);
+    const validation = prepared.passthrough
+      ? sourceAsValidatedOutput(this.model, prepared)
+      : validateUnitOutput(this.model, prepared, result.target);
     if (!validation.ok || !validation.value) {
       const retries = this.invalidRetries.get(key) ?? 0;
       if (retries < 1) {

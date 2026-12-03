@@ -401,6 +401,11 @@ function mergeImage(
 ): ImageBlock {
   const merged = cloneModel(oldNode);
   merged.attrs = { ...cloneModel(oldNode.attrs), src: newNode.attrs.src };
+  if (newNode.attrs.blankBefore === true) {
+    merged.attrs.blankBefore = true;
+  } else {
+    delete merged.attrs.blankBefore;
+  }
 
   const oldAlt = oldNode.alt[lang];
   const newAlt = newNode.alt[lang];
@@ -448,6 +453,7 @@ function mergeImage(
   const changed =
     contentChanged ||
     oldNode.attrs.src !== newNode.attrs.src ||
+    (oldNode.attrs.blankBefore === true) !== (newNode.attrs.blankBefore === true) ||
     (oldTitle?.text ?? '') !== (newTitle?.text ?? '');
   if (changed) {
     stats.updated += 1;
@@ -641,6 +647,16 @@ export function previewMarkdownSync(
   const blocks = mergeSiblings(model.blocks, imported.blocks, sourceLang, stats);
   const next = cloneModel(model);
   next.blocks = ensureUniqueIds(blocks).blocks;
+  if (imported.meta.frontmatter !== undefined) {
+    next.meta.frontmatter = imported.meta.frontmatter;
+  } else {
+    delete next.meta.frontmatter;
+  }
+  if (imported.meta.eol !== undefined) {
+    next.meta.eol = imported.meta.eol;
+  } else {
+    delete next.meta.eol;
+  }
   next.meta.updatedAt = options.now ?? new Date().toISOString();
 
   return {

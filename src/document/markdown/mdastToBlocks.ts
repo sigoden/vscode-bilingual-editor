@@ -24,16 +24,39 @@ export interface ImportResult {
   blocks: BlockNode[];
 }
 
+interface Positioned {
+  position?: { start: { line: number }; end: { line: number } };
+}
+
+function hasBlankLineBefore(node: Positioned, previous: Positioned | undefined): boolean {
+  if (!previous?.position || !node.position) {
+    return false;
+  }
+  return node.position.start.line - previous.position.end.line > 1;
+}
+
+function withBlankBefore(
+  attrs: Record<string, unknown> | undefined,
+  blankBefore: boolean,
+): Record<string, unknown> | undefined {
+  if (!blankBefore) {
+    return attrs;
+  }
+  return { ...(attrs ?? {}), blankBefore: true };
+}
+
 function leaf(
   type: 'heading' | 'paragraph' | 'tableCell',
   content: PhrasingContent[],
   lang: LangCode,
   attrs?: Record<string, unknown>,
+  blankBefore = false,
 ): LeafBlock {
+  const merged = withBlankBefore(attrs, blankBefore);
   return {
     id: createBlockId(),
     type,
-    ...(attrs ? { attrs } : {}),
+    ...(merged ? { attrs: merged } : {}),
     langs: {
       [lang]: {
         content: phrasingToInline(content),
@@ -49,33 +72,51 @@ function textSlot(text: string, lang: LangCode): TextSlot {
   return { text, revision: 1, origin: 'import', derivedFrom: null };
 }
 
-function rawBlock(node: RootContent | BlockContent | DefinitionContent, format: 'markdown' | 'html'): BlockNode {
+function rawBlock(
+  node: RootContent | BlockContent | DefinitionContent,
+  format: 'markdown' | 'html',
+  blankBefore = false,
+): BlockNode {
   const source =
     format === 'html' && 'value' in node && typeof node.value === 'string'
       ? node.value
       : markdownStringifier.stringify({ type: 'root', children: [node as RootContent] }).trimEnd();
-  return {
-    id: createBlockId(),
-    type: 'raw',
-    attrs: { format, source },
+  const attrs: { format: 'markdown' | 'html'; source: string; [key: string]: unknown } = {
+    format,
+    source,
   };
-}
-
-function convertListItem(item: ListItem, lang: LangCode): BlockNode {
-  const children: BlockNode[] = [];
-  for (const child of item.children) {
-    const converted = convertFlow(child, lang);
-    children.push(...converted);
+  if (blankBefore) {
+    attrs.blankBefore = true;
   }
   return {
     id: createBlockId(),
+    type: 'raw',
+    attrs,
+  };
+}
+
+function convertListItem(item: ListItem, lang: LangCode, blankBefore: boolean): BlockNode {
+  const children: BlockNode[] = [];
+  let previous: ListItem['children'][number] | undefined;
+  for (const child of item.children) {
+    const converted = convertFlow(child, lang, hasBlankLineBefore(child, previous));
+    children.push(...converted);
+    previous = child;
+  }
+  const attrs: Record<string, unknown> = {};
+  if (item.checked !== null && item.checked !== undefined) {
+    attrs.checked = item.checked;
+  }
+  const merged = withBlankBefore(attrs, blankBefore);
+  return {
+    id: createBlockId(),
     type: 'listItem',
-    ...(item.checked !== null && item.checked !== undefined ? { attrs: { checked: item.checked } } : {}),
+    ...(merged ? { attrs: merged } : {}),
     children,
   };
 }
 
-function convertTable(table: Table, lang: LangCode): BlockNode {
+function convertTable(table: Table, lang: LangCode, blankBefore: boolean): BlockNode {
   const rows: BlockNode[] = table.children.map((row: TableRow) => {
     const cells: BlockNode[] = row.children.map((cell: TableCell, column: number) => {
       const node = leaf('tableCell', cell.children, lang, {
@@ -86,26 +127,34 @@ function convertTable(table: Table, lang: LangCode): BlockNode {
     });
     return { id: createBlockId(), type: 'tableRow', children: cells };
   });
+  const attrs = withBlankBefore(
+    table.align && table.align.length > 0 ? { align: table.align } : undefined,
+    blankBefore,
+  );
   return {
     id: createBlockId(),
     type: 'table',
-    ...(table.align && table.align.length > 0 ? { attrs: { align: table.align } } : {}),
+    ...(attrs ? { attrs } : {}),
     children: rows,
   };
 }
 
-function convertFlow(node: RootContent, lang: LangCode): BlockNode[] {
+function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): BlockNode[] {
   switch (node.type) {
     case 'heading':
-      return [leaf('heading', node.children, lang, { level: node.depth })];
+      return [leaf('heading', node.children, lang, { level: node.depth }, blankBefore)];
     case 'paragraph': {
       if (node.children.length === 1 && node.children[0]?.type === 'image') {
         const image = node.children[0];
+        const attrs: { src: string; [key: string]: unknown } = { src: image.url };
+        if (blankBefore) {
+          attrs.blankBefore = true;
+        }
         return [
           {
             id: createBlockId(),
             type: 'image',
-            attrs: { src: image.url },
+            attrs,
             alt: { [lang]: textSlot(image.alt ?? '', lang) },
             ...(image.title !== null && image.title !== undefined
               ? { title: { [lang]: textSlot(image.title, lang) } }
@@ -113,50 +162,68 @@ function convertFlow(node: RootContent, lang: LangCode): BlockNode[] {
           },
         ];
       }
-      return [leaf('paragraph', node.children, lang)];
+      return [leaf('paragraph', node.children, lang, undefined, blankBefore)];
     }
-    case 'blockquote':
+    case 'blockquote': {
+      const attrs = withBlankBefore(undefined, blankBefore);
       return [
         {
           id: createBlockId(),
           type: 'blockquote',
+          ...(attrs ? { attrs } : {}),
           children: node.children.flatMap((child) => convertFlow(child, lang)),
         },
       ];
+    }
     case 'list': {
       const ordered = node.ordered === true;
+      const baseAttrs: Record<string, unknown> = {};
+      if (ordered && node.start !== null && node.start !== undefined && node.start !== 1) {
+        baseAttrs.start = node.start;
+      }
+      const attrs = withBlankBefore(baseAttrs, blankBefore);
       return [
         {
           id: createBlockId(),
           type: ordered ? 'orderedList' : 'bulletList',
-          ...(ordered && node.start !== null && node.start !== undefined && node.start !== 1
-            ? { attrs: { start: node.start } }
-            : {}),
-          children: node.children.map((item) => convertListItem(item, lang)),
+          ...(attrs ? { attrs } : {}),
+          children: node.children.map((item, index) =>
+            convertListItem(item, lang, index > 0 && hasBlankLineBefore(item, node.children[index - 1])),
+          ),
         },
       ];
     }
-    case 'code':
+    case 'code': {
+      const attrs: { language?: string; [key: string]: unknown } = {};
+      if (node.lang) {
+        attrs.language = node.lang;
+      }
+      if (blankBefore) {
+        attrs.blankBefore = true;
+      }
       return [
         {
           id: createBlockId(),
           type: 'codeBlock',
-          attrs: node.lang ? { language: node.lang } : {},
+          attrs,
           text: node.value,
         },
       ];
+    }
     case 'table':
-      return [convertTable(node, lang)];
-    case 'thematicBreak':
-      return [{ id: createBlockId(), type: 'horizontalRule' }];
+      return [convertTable(node, lang, blankBefore)];
+    case 'thematicBreak': {
+      const attrs = withBlankBefore(undefined, blankBefore);
+      return [{ id: createBlockId(), type: 'horizontalRule', ...(attrs ? { attrs } : {}) }];
+    }
     case 'html':
-      return [rawBlock(node, 'html')];
+      return [rawBlock(node, 'html', blankBefore)];
     case 'definition':
     case 'footnoteDefinition':
-      return [rawBlock(node, 'markdown')];
+      return [rawBlock(node, 'markdown', blankBefore)];
     default:
       if ('value' in node && typeof node.value === 'string' && node.value.trim().length > 0) {
-        return [rawBlock(node, 'markdown')];
+        return [rawBlock(node, 'markdown', blankBefore)];
       }
       return [];
   }

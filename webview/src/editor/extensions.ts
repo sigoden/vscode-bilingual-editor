@@ -9,6 +9,7 @@ import TableHeader from '@tiptap/extension-table-header';
 import TableCell from '@tiptap/extension-table-cell';
 import { BlockId } from './blockId';
 import { createPlaceholder } from './placeholder';
+import { BLOCK_ID_TYPES } from './schema';
 
 const BlockImage = Image.extend({
   addAttributes() {
@@ -80,6 +81,25 @@ export const RawBlock = Node.create({
   },
 });
 
+const BlankBefore = Extension.create({
+  name: 'blankBefore',
+  addGlobalAttributes() {
+    return [
+      {
+        types: [...BLOCK_ID_TYPES],
+        attributes: {
+          blankBefore: {
+            default: false,
+            parseHTML: (element) => element.getAttribute('data-blank-before') === 'true',
+            renderHTML: (attributes) =>
+              attributes.blankBefore === true ? { 'data-blank-before': 'true' } : {},
+          },
+        },
+      },
+    ];
+  },
+});
+
 const ListIndent = Extension.create({
   name: 'listIndent',
   addKeyboardShortcuts() {
@@ -129,6 +149,7 @@ export function createExtensions(placeholder = 'Start writing…') {
     TableHeader,
     TableCell,
     RawBlock,
+    BlankBefore,
     ListIndent,
     BlockId,
     createPlaceholder(placeholder),

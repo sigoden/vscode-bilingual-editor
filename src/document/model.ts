@@ -13,6 +13,10 @@ export interface DocumentMeta {
   updatedAt: string;
   /** Path to the Markdown source, relative to its workspace folder when possible. */
   sourceMarkdownPath?: string;
+  /** Raw YAML frontmatter block, including delimiters, preserved verbatim. */
+  frontmatter?: string;
+  /** Line endings of the source Markdown; LF is assumed when omitted. */
+  eol?: 'lf' | 'crlf';
 }
 
 export interface BaseNode {

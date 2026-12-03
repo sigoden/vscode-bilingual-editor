@@ -27,7 +27,16 @@ function isLeafType(type: string): boolean {
 }
 
 function attrsEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) {
+    return false;
+  }
+  return aKeys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(b, key) &&
+      JSON.stringify(a[key]) === JSON.stringify(b[key]),
+  );
 }
 
 function contentEqual(a: InlineNode[] | undefined, b: InlineNode[] | undefined): boolean {

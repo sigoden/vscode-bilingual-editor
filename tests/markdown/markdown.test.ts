@@ -88,4 +88,114 @@ describe('json round trip', () => {
     const parsed = parseText(json);
     expect(serializeDocument(parsed)).toBe(json);
   });
+
+  it('preserves frontmatter and end-of-line metadata', () => {
+    const doc = markdownToDocument('---\r\nname: demo\r\n---\r\n\r\nBody\r\n', { lang: 'en' });
+    const json = serializeDocument(doc);
+    const parsed = parseText(json);
+    expect(parsed.meta.frontmatter).toBe('---\r\nname: demo\r\n---\r\n\r\n');
+    expect(parsed.meta.eol).toBe('crlf');
+    expect(serializeDocument(parsed)).toBe(json);
+  });
+});
+
+describe('markdown formatting preservation', () => {
+  function roundTrip(markdown: string): string {
+    return documentToMarkdown(markdownToDocument(markdown, { lang: 'en' }), 'en');
+  }
+
+  it('keeps irregular blank lines inside and between list items', () => {
+    const source = [
+      '- First item',
+      '- Second item:',
+      '',
+      '  ```bash',
+      '  echo hi',
+      '  ```',
+      '',
+      '  After the code.',
+      '',
+      '- Third item',
+      '',
+      '1. One',
+      '2. Two',
+      '',
+      '   Continued.',
+      '',
+      '3. Three',
+      '',
+    ].join('\n');
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps tight lists tight', () => {
+    const source = '- One\n- Two\n\n1. First\n2. Second\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('preserves CRLF and keeps list spacing', () => {
+    const source = '- One\r\n\r\n- Two\r\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('round-trips CRLF frontmatter byte for byte', () => {
+    const source = [
+      '---',
+      'name: xvideo',
+      'description: "Use for YouTube/Bilibili videos — local `xvideo` CLI (yt-dlp wrapper)."',
+      '---',
+      '',
+      '## Transcript',
+      '',
+      '1. If the user did not specify a language, run `xvideo info <url>`.',
+      '',
+      '2. Get the cached path:',
+      '',
+    ].join('\r\n');
+    const doc = markdownToDocument(source, { lang: 'en' });
+    expect(doc.meta.frontmatter).toBe(
+      [
+        '---',
+        'name: xvideo',
+        'description: "Use for YouTube/Bilibili videos — local `xvideo` CLI (yt-dlp wrapper)."',
+        '---',
+        '',
+        '',
+      ].join('\r\n'),
+    );
+    expect(doc.meta.eol).toBe('crlf');
+    expect(doc.blocks.map((block) => block.type)).toEqual(['heading', 'orderedList']);
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('round-trips LF frontmatter byte for byte', () => {
+    const source = '---\nname: demo\n---\n\n# Title\n\nBody\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps frontmatter verbatim when no blank line follows it', () => {
+    const source = '---\nname: demo\n---\n# Title\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps all blank lines after frontmatter', () => {
+    const source = '---\nname: demo\n---\n\n\nBody\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('exports a frontmatter-only document without an extra line', () => {
+    const source = '---\nname: demo\n---\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('does not treat a thematic break in the body as frontmatter', () => {
+    const source = '---\nname: demo\n---\n\nBefore\n\n---\n\nAfter\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('leaves unterminated frontmatter to the Markdown parser', () => {
+    const doc = markdownToDocument('---\nname: demo\nBody\n', { lang: 'en' });
+    expect(doc.meta.frontmatter).toBeUndefined();
+    expect(doc.blocks[0]?.type).toBe('horizontalRule');
+  });
 });
