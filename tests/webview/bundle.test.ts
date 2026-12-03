@@ -170,7 +170,7 @@ describe('built webview bundle', () => {
       expect(window.document.querySelector('.toolbar-title')).toBeNull();
       expect(
         window.document.querySelector('button[aria-label="Swap primary and secondary languages"]'),
-      ).not.toBeNull();
+      ).toBeNull();
       expect(window.document.querySelectorAll('.pane').length).toBe(2);
       expect(
         window.document.querySelector('.bilingual-placeholder')?.getAttribute('data-placeholder'),

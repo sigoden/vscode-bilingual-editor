@@ -50,7 +50,6 @@ Run **Bilingual Editor: Import Markdown** and pick a `.md` file. The source lang
 - **Check the status dots.** Each block shows its state: synced, queued, translating, manually edited, outdated or failed. Hover a dot for details.
 - **Override a translation.** Type directly on the translated side and your wording is kept. It will not be silently replaced.
 - **Retranslate on demand.** Use the retranslate button on a block, or **Bilingual Editor: Retranslate Document** for the whole file, after changing wording or switching models.
-- **Swap languages.** The swap button between the language fields exchanges the two columns without touching the content.
 - **Change languages.** Click a language field to change it. Existing text is kept, and the editor tells you when translations will be needed.
 
 ## Markdown

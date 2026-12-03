@@ -9,7 +9,6 @@ interface ToolbarProps {
   dirty: boolean;
   readOnly?: boolean;
   onSetLanguages: (primary?: string, secondary?: string) => void;
-  onSwapLanguages: () => void;
   onRetranslateAll: () => void;
 }
 
@@ -35,7 +34,6 @@ export function Toolbar({
   dirty,
   readOnly = false,
   onSetLanguages,
-  onSwapLanguages,
   onRetranslateAll,
 }: ToolbarProps) {
   const openSettings = useUiStore((state) => state.openSettings);
@@ -55,16 +53,6 @@ export function Toolbar({
           disabled={readOnly}
           onChange={(value) => onSetLanguages(value, undefined)}
         />
-        <button
-          type="button"
-          className="swap-languages"
-          onClick={onSwapLanguages}
-          disabled={readOnly}
-          aria-label="Swap primary and secondary languages"
-          title="Swap primary and secondary languages (the left side becomes the source)"
-        >
-          ⇆
-        </button>
         <LanguageSelect
           label="Secondary language"
           value={doc.meta.secondaryLang}

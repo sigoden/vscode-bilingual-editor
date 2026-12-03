@@ -10,7 +10,6 @@ import type {
 import { inlineToPlainText, isLeafBlock, otherLang } from '../document/model';
 import { walkBlocks } from '../document/ids';
 import { applyEditBatch, canAutoTranslate, type ApplyResult, type ContentChange, type EditOp } from '../document/patch';
-import { promoteSourceSide } from '../document/derivation';
 import {
   createStarterDocument,
   InvalidDocumentError,
@@ -583,9 +582,6 @@ export class DocumentSession implements vscode.Disposable {
         return;
       case 'setLanguages':
         void this.setLanguages(message.primaryLang, message.secondaryLang);
-        return;
-      case 'swapLanguages':
-        this.swapLanguages();
         return;
       case 'settings':
         void this.saveSettings(
@@ -1284,32 +1280,12 @@ export class DocumentSession implements vscode.Disposable {
     if (nextPrimary === this.model.meta.primaryLang && nextSecondary === this.model.meta.secondaryLang) {
       return;
     }
-    this.applyLanguagePair(nextPrimary, nextSecondary, true);
-  }
-
-  /** Swaps the primary and secondary languages and makes the new primary the source. */
-  private swapLanguages(): void {
-    if (this.readOnly || this.invalid) {
-      return;
-    }
-    this.applyLanguagePair(this.model.meta.secondaryLang, this.model.meta.primaryLang, false, true);
-  }
-
-  private applyLanguagePair(
-    nextPrimary: LangCode,
-    nextSecondary: LangCode,
-    retranslate: boolean,
-    promote = false,
-  ): void {
     this.queue?.cancelAll();
     this.runtime.clear();
     this.latestTask.clear();
     this.invalidRetries.clear();
     this.model.meta.primaryLang = nextPrimary;
     this.model.meta.secondaryLang = nextSecondary;
-    if (promote) {
-      promoteSourceSide(this.model, nextPrimary, nextSecondary);
-    }
     this.model.meta.updatedAt = new Date().toISOString();
     this.docRevision += 1;
     this.persistence.schedule();
@@ -1318,9 +1294,7 @@ export class DocumentSession implements vscode.Disposable {
     for (const view of this.views.values()) {
       this.post(view.webview, this.stateMessage('language'));
     }
-    if (retranslate) {
-      this.retranslateOutdated();
-    }
+    this.retranslateOutdated();
   }
 
   private async saveSettings(

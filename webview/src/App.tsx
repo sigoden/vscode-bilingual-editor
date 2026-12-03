@@ -187,10 +187,6 @@ export function App() {
     postMessage({ type: 'retranslate', all: true });
   };
 
-  const handleSwapLanguages = () => {
-    postMessage({ type: 'swapLanguages' });
-  };
-
   return (
     <div className="app">
       <Toolbar
@@ -199,7 +195,6 @@ export function App() {
         dirty={dirty}
         readOnly={readOnly || invalid}
         onSetLanguages={(primary, secondary) => void handleSetLanguages(primary, secondary)}
-        onSwapLanguages={handleSwapLanguages}
         onRetranslateAll={() => void handleRetranslateAll()}
       />
       <div className="banners">

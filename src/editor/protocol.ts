@@ -191,10 +191,6 @@ export interface SetLanguagesMessage {
   secondaryLang?: LangCode;
 }
 
-export interface SwapLanguagesMessage {
-  type: 'swapLanguages';
-}
-
 export interface SaveSettingsMessage {
   type: 'settings';
   provider?: Partial<ProviderForm>;
@@ -249,7 +245,6 @@ export type WebviewMessage =
   | CommandMessage
   | RetranslateMessage
   | SetLanguagesMessage
-  | SwapLanguagesMessage
   | SaveSettingsMessage
   | TestProviderMessage
   | ResumeMessage
