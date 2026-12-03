@@ -60,6 +60,11 @@ import type {
   WebviewMessage,
 } from './protocol';
 import { Persistence } from './persistence';
+import {
+  encodeSourceMarkdownPath,
+  resolveSourceMarkdownPath,
+  sourceMarkdownPickerUri,
+} from './markdownSource';
 import { DocumentHistory } from './history';
 import { adaptEol } from './persistenceText';
 import { logError, logInfo } from '../utils/log';
@@ -417,11 +422,71 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   /**
-   * Applies a manually selected Markdown source to the primary side. The user
-   * confirms the summary, unchanged blocks keep their ids and translations,
-   * and changed blocks are marked outdated. Translation is never started here.
+   * Reads the Markdown source recorded in the document. When there is no usable
+   * path, the user picks one and the choice is saved into the document.
    */
-  async syncFromMarkdown(markdown: string, sourceName: string): Promise<void> {
+  async syncFromSourceMarkdown(): Promise<void> {
+    if (this.disposed || this.readOnly || this.invalid) {
+      this.toastToAll('warning', 'This document is read-only and cannot sync Markdown.');
+      return;
+    }
+
+    const stored = this.model.meta.sourceMarkdownPath;
+    let uri = stored ? resolveSourceMarkdownPath(this.uri, stored) : undefined;
+    if (uri) {
+      try {
+        const stat = await vscode.workspace.fs.stat(uri);
+        if (stat.type & vscode.FileType.Directory) {
+          uri = undefined;
+        }
+      } catch {
+        uri = undefined;
+      }
+    }
+    if (!uri) {
+      const selected = await vscode.window.showOpenDialog({
+        canSelectMany: false,
+        filters: { Markdown: ['md', 'markdown'] },
+        title: 'Select Source Markdown',
+        defaultUri: sourceMarkdownPickerUri(this.uri),
+      });
+      const chosen = selected?.[0];
+      if (!chosen || this.disposed) {
+        return;
+      }
+      uri = chosen;
+    }
+
+    let markdown: string;
+    try {
+      const bytes = await vscode.workspace.fs.readFile(uri);
+      markdown = new TextDecoder().decode(bytes);
+    } catch (error) {
+      logError('Reading source Markdown failed.', error);
+      this.toastToAll('error', 'Could not read the source Markdown file.');
+      return;
+    }
+
+    if (this.disposed || this.readOnly || this.invalid) {
+      return;
+    }
+    const encoded = encodeSourceMarkdownPath(this.uri, uri);
+    await this.applyMarkdownSource(markdown, path.basename(uri.fsPath), encoded);
+    // A cancelled or unchanged load still remembers the chosen source file.
+    if (!this.disposed && !this.readOnly && !this.invalid && this.model.meta.sourceMarkdownPath !== encoded) {
+      this.model.meta.sourceMarkdownPath = encoded;
+      this.model.meta.updatedAt = new Date().toISOString();
+      this.persistence.schedule();
+    }
+    logInfo(`Loaded source Markdown for ${this.uri.fsPath} from ${uri.fsPath}.`);
+  }
+
+  /**
+   * Applies a Markdown source to the primary side. The user confirms the
+   * summary, unchanged blocks keep their ids and translations, and changed
+   * blocks are marked outdated. Translation is never started here.
+   */
+  async applyMarkdownSource(markdown: string, sourceName: string, sourcePath?: string): Promise<void> {
     if (this.disposed) {
       return;
     }
@@ -477,10 +542,13 @@ export class DocumentSession implements vscode.Disposable {
       return;
     }
     if (baseRevision !== this.docRevision) {
-      this.toastToAll('warning', 'The document changed while syncing. Run the command again.');
+      this.toastToAll('warning', 'The document changed while syncing. Try loading again.');
       return;
     }
 
+    if (sourcePath !== undefined) {
+      preview.model.meta.sourceMarkdownPath = sourcePath;
+    }
     const nextText = serializeDocument(preview.model);
     const validation = validateDocumentText(nextText);
     if (!validation.ok) {
@@ -601,6 +669,9 @@ export class DocumentSession implements vscode.Disposable {
         return;
       case 'revert':
         void this.revert();
+        return;
+      case 'syncFromMarkdown':
+        void this.syncFromSourceMarkdown();
         return;
       case 'openAsText':
         void vscode.commands.executeCommand('vscode.openWith', this.uri, 'default');

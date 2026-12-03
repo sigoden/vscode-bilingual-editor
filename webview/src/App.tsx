@@ -195,6 +195,7 @@ export function App() {
         dirty={dirty}
         readOnly={readOnly || invalid}
         onSetLanguages={(primary, secondary) => void handleSetLanguages(primary, secondary)}
+        onSyncFromMarkdown={() => postMessage({ type: 'syncFromMarkdown' })}
         onRetranslateAll={() => void handleRetranslateAll()}
       />
       <div className="banners">

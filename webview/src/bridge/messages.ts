@@ -18,5 +18,6 @@ export type {
   StatusMessage,
   ToastMessage,
   TestResultMessage,
+  SyncFromMarkdownMessage,
 } from '../../../src/editor/protocol';
 export { VIEW_TYPE } from '../../../src/editor/protocol';

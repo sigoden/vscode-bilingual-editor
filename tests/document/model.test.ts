@@ -48,6 +48,19 @@ describe('serialization', () => {
     expect(serializeDocument(parsed)).toBe(first);
   });
 
+  it('round trips the optional source Markdown path with fixed key order', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    doc.meta.sourceMarkdownPath = 'docs/source.md';
+    const text = serializeDocument(doc);
+    expect(text.indexOf('"sourceMarkdownPath"')).toBeLessThan(text.indexOf('"createdAt"'));
+    const parsed = parseText(text);
+    expect(parsed.meta.sourceMarkdownPath).toBe('docs/source.md');
+    expect(serializeDocument(parsed)).toBe(text);
+    expect(serializeDocument(documentWith([paragraph('b_one', { en: slot('Hello') })]))).not.toContain(
+      'sourceMarkdownPath',
+    );
+  });
+
   it('orders language keys alphabetically', () => {
     const doc = documentWith([
       paragraph('b_one', {

@@ -41,6 +41,21 @@ describe('markdown source sync', () => {
     expect(result.model.meta.updatedAt).toBe(NOW);
   });
 
+  it('keeps the recorded source Markdown path after a sync', () => {
+    const model = documentWith([
+      paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
+    ]);
+    model.meta.sourceMarkdownPath = 'docs/source.md';
+
+    const result = previewMarkdownSync(model, 'Hello world\n', {
+      sourceLang: 'en',
+      now: NOW,
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.model.meta.sourceMarkdownPath).toBe('docs/source.md');
+  });
+
   it('updates an edited paragraph in place and keeps its translation', () => {
     const model = documentWith([
       paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),

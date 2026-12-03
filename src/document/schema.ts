@@ -115,6 +115,7 @@ export const BlockNodeSchema: z.ZodType<BlockNode> = z.lazy(() =>
 export const DocumentMetaSchema = z.object({
   primaryLang: LangCodeSchema,
   secondaryLang: LangCodeSchema,
+  sourceMarkdownPath: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

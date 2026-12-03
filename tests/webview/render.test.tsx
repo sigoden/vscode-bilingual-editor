@@ -326,4 +326,37 @@ describe('webview React app', () => {
       container.remove();
     }
   });
+
+  it('posts syncFromMarkdown from the first toolbar action', async () => {
+    const { App } = await import('../../webview/src/App');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    const postedBefore = posted.length;
+
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: initMessage() }));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+
+      const actions = container.querySelector('.toolbar-actions');
+      expect(actions?.firstElementChild?.textContent).toBe('Sync');
+
+      await act(async () => {
+        (actions?.firstElementChild as HTMLButtonElement).click();
+      });
+
+      expect(posted.slice(postedBefore)).toContainEqual({ type: 'syncFromMarkdown' });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
 });

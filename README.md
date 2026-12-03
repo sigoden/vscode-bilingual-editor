@@ -13,7 +13,7 @@ It is a good fit for translating articles, docs and notes, keeping a personal kn
 - **Your edits always win.** A translation that arrives too late never replaces text you typed yourself.
 - **Any language pair.** Use English and Chinese, Spanish and Japanese, or any other pair of language codes.
 - **Familiar editing.** Save, Save As, autosave, hot exit, undo and redo work the way they do in other VS Code editors.
-- **Markdown in and out.** Import an existing Markdown file, export either language back to Markdown, or merge later changes from a Markdown file.
+- **Markdown in and out.** Import an existing Markdown file, export either language back to Markdown, or load later changes from the source Markdown into the left column.
 - **Safe with files.** The document is plain, readable JSON that works well with Git. If the file is ever damaged, the editor refuses to overwrite it and offers to restore the last good state.
 
 <img width="3824" height="2291" alt="BilingualEditor tiny" src="https://github.com/user-attachments/assets/776766ed-f867-4dd4-95a4-7c4c49cb0f12" />
@@ -56,7 +56,6 @@ Run **Bilingual Editor: Import Markdown** and pick a `.md` file. The source lang
 
 - **Import** turns a Markdown file into a bilingual document.
 - **Export Source Markdown** and **Export Target Markdown** write either column to a `.md` file.
-- **Sync from Markdown** merges an updated Markdown file back into the primary column. Unchanged blocks keep their existing translations, and the whole merge is a single undo step.
 
 Markdown support covers headings, paragraphs, quotes, lists, tables, code blocks, images and horizontal rules. Very unusual Markdown is kept as read-only content rather than being dropped.
 
@@ -65,7 +64,6 @@ Markdown support covers headings, paragraphs, quotes, lists, tables, code blocks
 - `bilingualEditor.language.primaryLang` and `bilingualEditor.language.secondLang` set the languages for new documents and decide the translation direction when importing Markdown. Leave either empty to be asked for it instead; no language is inferred from the VS Code display language or from the document.
 - The **primary** column is the main language; the **secondary** column is translated from it. One secondary language per document.
 - Bilingual Markdown is not a separate file format. The `.bilingual.json` document is the source of truth, and Markdown export is a one-way copy.
-- **Sync from Markdown** asks you to choose the file each time; it does not watch or remember a Markdown file.
 - Images are referenced, not copied. The image itself stays as-is, while its alt text can be translated.
 - There is no cloud sync, account or collaboration yet. Keep the file wherever you normally keep your work.
 - Undo steps follow saves rather than individual keystrokes, and history is kept for the open editor session.

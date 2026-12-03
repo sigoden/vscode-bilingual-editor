@@ -48,10 +48,6 @@
         "title": "Bilingual Editor: Import Markdown"
       },
       {
-        "command": "bilingualEditor.syncFromMarkdown",
-        "title": "Bilingual Editor: Sync from Markdown"
-      },
-      {
         "command": "bilingualEditor.exportSourceMarkdown",
         "title": "Bilingual Editor: Export Source Markdown"
       },
@@ -86,11 +82,6 @@
           "command": "bilingualEditor.retranslateDocument",
           "when": "activeCustomEditorId == 'bilingualEditor.editor'",
           "group": "navigation"
-        },
-        {
-          "command": "bilingualEditor.syncFromMarkdown",
-          "when": "activeCustomEditorId == 'bilingualEditor.editor'",
-          "group": "1_sync"
         },
         {
           "command": "bilingualEditor.exportSourceMarkdown",

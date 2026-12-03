@@ -11,6 +11,8 @@ export interface DocumentMeta {
   secondaryLang: LangCode;
   createdAt: string;
   updatedAt: string;
+  /** Path to the Markdown source, relative to its workspace folder when possible. */
+  sourceMarkdownPath?: string;
 }
 
 export interface BaseNode {

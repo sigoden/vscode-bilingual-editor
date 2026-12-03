@@ -9,6 +9,7 @@ interface ToolbarProps {
   dirty: boolean;
   readOnly?: boolean;
   onSetLanguages: (primary?: string, secondary?: string) => void;
+  onSyncFromMarkdown: () => void;
   onRetranslateAll: () => void;
 }
 
@@ -34,6 +35,7 @@ export function Toolbar({
   dirty,
   readOnly = false,
   onSetLanguages,
+  onSyncFromMarkdown,
   onRetranslateAll,
 }: ToolbarProps) {
   const openSettings = useUiStore((state) => state.openSettings);
@@ -65,6 +67,14 @@ export function Toolbar({
         {providerLabel(provider)}
       </div>
       <div className="toolbar-actions">
+        <button
+          type="button"
+          onClick={onSyncFromMarkdown}
+          disabled={readOnly}
+          title="Sync updates from the source Markdown file into the primary column"
+        >
+          Sync
+        </button>
         <button type="button" onClick={onRetranslateAll}>
           Retranslate
         </button>

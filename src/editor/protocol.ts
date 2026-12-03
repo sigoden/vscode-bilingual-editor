@@ -214,6 +214,11 @@ export interface RevertMessage {
   type: 'revert';
 }
 
+/** Loads updates from the recorded source Markdown into the primary side. */
+export interface SyncFromMarkdownMessage {
+  type: 'syncFromMarkdown';
+}
+
 export interface OpenAsTextMessage {
   type: 'openAsText';
 }
@@ -253,6 +258,7 @@ export type WebviewMessage =
   | FocusBlockMessage
   | RequestStateMessage
   | CopySourceMessage
-  | DismissBannerMessage;
+  | DismissBannerMessage
+  | SyncFromMarkdownMessage;
 
 export const VIEW_TYPE = 'bilingualEditor.editor';
