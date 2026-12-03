@@ -91,12 +91,12 @@ async function newDocument(context: vscode.ExtensionContext): Promise<void> {
 async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vscode.Uri): Promise<void> {
   const selected =
     sourceUri ??
+    activeMarkdownUri() ??
     (
       await vscode.window.showOpenDialog({
         canSelectMany: false,
         filters: { Markdown: ['md', 'markdown'] },
         title: 'Import Markdown',
-        defaultUri: activeMarkdownUri(),
       })
     )?.[0];
   if (!selected || selected.scheme !== 'file') {

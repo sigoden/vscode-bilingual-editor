@@ -109,9 +109,39 @@ export async function run(): Promise<void> {
   assert.strictEqual(parsed.meta.sourceMarkdownPath, 'docs/guide.md');
   assert.ok(importedText.includes('Hello from the integration test.'));
   await assert.rejects(
-    () => vscode.workspace.fs.stat(vscode.Uri.joinPath(docs, 'guide.bilingual.json')),
+    async () => vscode.workspace.fs.stat(vscode.Uri.joinPath(docs, 'guide.bilingual.json')),
     'import should not create a legacy sibling',
   );
+
+  // With a Markdown file active, the command imports it without a file picker.
+  const activeMarkdown = vscode.Uri.joinPath(docs, 'active.md');
+  await vscode.workspace.fs.writeFile(activeMarkdown, new TextEncoder().encode(markdown));
+  await vscode.window.showTextDocument(activeMarkdown);
+  await vscode.commands.executeCommand('bilingualEditor.importMarkdown');
+  await delay(300);
+  const activeImported = vscode.Uri.joinPath(
+    workspaceFolder.uri,
+    '.bilingual',
+    'docs',
+    'active.bilingual.json',
+  );
+  const activeText = new TextDecoder().decode(await vscode.workspace.fs.readFile(activeImported));
+  assert.ok(activeText.includes('Hello from the integration test.'));
+
+  // An explicit URI still wins over the active editor (Explorer context menu).
+  const explicitMarkdown = vscode.Uri.joinPath(docs, 'explicit.md');
+  await vscode.workspace.fs.writeFile(explicitMarkdown, new TextEncoder().encode(markdown));
+  await vscode.window.showTextDocument(activeMarkdown);
+  await vscode.commands.executeCommand('bilingualEditor.importMarkdown', explicitMarkdown);
+  await delay(300);
+  const explicitImported = vscode.Uri.joinPath(
+    workspaceFolder.uri,
+    '.bilingual',
+    'docs',
+    'explicit.bilingual.json',
+  );
+  const explicitText = new TextDecoder().decode(await vscode.workspace.fs.readFile(explicitImported));
+  assert.ok(explicitText.includes('Hello from the integration test.'));
 
   // Re-importing reuses the document and syncs it, without overwriting the file.
   await vscode.commands.executeCommand('bilingualEditor.importMarkdown', markdownUri);
@@ -127,7 +157,7 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('bilingualEditor.importMarkdown', legacyMarkdown);
   await delay(500);
   await assert.rejects(
-    () => vscode.workspace.fs.stat(vscode.Uri.joinPath(workspaceFolder.uri, '.bilingual', 'docs', 'legacy.bilingual.json')),
+    async () => vscode.workspace.fs.stat(vscode.Uri.joinPath(workspaceFolder.uri, '.bilingual', 'docs', 'legacy.bilingual.json')),
     'the legacy sibling should be reused instead of creating a managed file',
   );
   const openedLegacy = await vscode.workspace.openTextDocument(legacy);
