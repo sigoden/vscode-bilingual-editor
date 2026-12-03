@@ -313,7 +313,7 @@ export class TranslationQueue {
 
   private cacheKey(prepared: PreparedRequest): string {
     const fingerprint = this.options.providerFingerprint ?? this.options.translator.id;
-    return `${prepared.unit.kind}|${prepared.request.sourceHash}|${prepared.request.sourceLang}|${prepared.request.targetLang}|${fingerprint}`;
+    return `${prepared.unit.kind}|${prepared.request.sourceHash}|${prepared.contextHash ?? ''}|${prepared.request.sourceLang}|${prepared.request.targetLang}|${fingerprint}`;
   }
 
   private getCached(key: string): CachedResult | undefined {

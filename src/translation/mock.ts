@@ -1,7 +1,7 @@
 import type { InlineNode, Mark } from '../document/model';
 import { fromMarkdownInline } from '../document/inline/fromMarkdown';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
-import { parseTableMarkdown } from './units';
+import { parseTableMarkdown, parseTableRowMarkdown } from './units';
 import { TranslationError } from './errors';
 import type { TranslationRequest, TranslationResult, Translator } from './translator';
 
@@ -77,7 +77,16 @@ export class MockTranslator implements Translator {
     }
 
     let target: string;
-    if (request.unit.kind === 'table') {
+    if (request.unit.kind === 'table-row') {
+      const parsed = parseTableRowMarkdown(request.source);
+      if (!parsed) {
+        throw new TranslationError('invalid_output', 'Mock provider could not parse the source row.', false);
+      }
+      const cells = parsed.cells.map((cell) =>
+        mockInline(inlineToMarkdown(cell), request.targetLang).replace(/\|/g, '\\|'),
+      );
+      target = `| ${cells.join(' | ')} |`;
+    } else if (request.unit.kind === 'table') {
       const parsed = parseTableMarkdown(request.source);
       if (!parsed) {
         throw new TranslationError('invalid_output', 'Mock provider could not parse the source table.', false);

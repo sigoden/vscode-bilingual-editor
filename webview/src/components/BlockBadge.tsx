@@ -80,7 +80,8 @@ export function BlockBadge({ editor, lang, doc, statuses, errors }: BlockBadgePr
       if (!status) {
         return;
       }
-      if (element.closest('table') && element.tagName !== 'TABLE') {
+      // One dot per table row; cells (and the table itself) are not units.
+      if (element.closest('table') && element.tagName !== 'TR') {
         return;
       }
       const rect = element.getBoundingClientRect();

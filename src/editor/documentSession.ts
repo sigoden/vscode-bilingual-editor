@@ -514,7 +514,7 @@ export class DocumentSession implements vscode.Disposable {
 
     if (this.settings.translation.autoTranslate) {
       for (const unitId of preview.translationUnitIds) {
-        this.enqueueTranslation(unitId, this.model.meta.primaryLang, false);
+        this.enqueueUnit(unitId, this.model.meta.primaryLang, false);
       }
     }
 
@@ -610,9 +610,7 @@ export class DocumentSession implements vscode.Disposable {
         void vscode.commands.executeCommand('vscode.openWith', this.uri, 'default');
         return;
       case 'focusBlock': {
-        const resolved = findUnit(this.model, message.unitId)
-          ? message.unitId
-          : this.findTableIdForCell(message.unitId);
+        const resolved = this.unitIdForBlock(message.unitId);
         if (resolved) {
           this.focusedUnitId = resolved;
           this.queue?.setPriority(resolved, message.targetLang, 10);
@@ -712,13 +710,14 @@ export class DocumentSession implements vscode.Disposable {
     const primary = this.model.meta.primaryLang;
     const secondary = this.model.meta.secondaryLang;
     const units = collectUnits(this.model);
+    const tableWorst = new Map<string, BlockStatus>();
 
     for (const unit of units) {
       const runtime = this.runtimeForUnit(unit.id);
       if (runtime?.status === 'error' && runtime.error) {
         this.errors.set(unit.id, runtime.error);
       }
-      if (unit.kind === 'table') {
+      if (unit.kind === 'table-row' || unit.kind === 'table') {
         let worst: BlockStatus = 'synced';
         for (const blockId of unit.blockIds) {
           const node = this.findBlock(blockId);
@@ -732,8 +731,12 @@ export class DocumentSession implements vscode.Disposable {
           }
         }
         this.statuses.set(unit.id, worst);
-        if (runtime?.status === 'error' && runtime.error) {
-          this.errors.set(unit.id, runtime.error);
+        const tableId = unit.kind === 'table-row' ? this.findRowAndTable(unit.id).tableId : unit.id;
+        if (tableId) {
+          const previous = tableWorst.get(tableId);
+          if (!previous || STATUS_WORST[worst] < STATUS_WORST[previous]) {
+            tableWorst.set(tableId, worst);
+          }
         }
         continue;
       }
@@ -755,6 +758,9 @@ export class DocumentSession implements vscode.Disposable {
         }
       }
     }
+    for (const [tableId, status] of tableWorst) {
+      this.statuses.set(tableId, status);
+    }
   }
 
   private findBlock(id: string): BlockNode | undefined {
@@ -767,18 +773,20 @@ export class DocumentSession implements vscode.Disposable {
     return found;
   }
 
-  private findTableIdForCell(blockId: string): string | undefined {
+  /** Resolves a cell or row id to the enclosing row and table. */
+  private findRowAndTable(blockId: string): { rowId?: string; tableId?: string } {
+    let rowId: string | undefined;
     let tableId: string | undefined;
     const visit = (nodes: BlockNode[]) => {
       for (const node of nodes) {
         if (node.type === 'table') {
           for (const row of node.children) {
-            if ('children' in row) {
-              for (const cell of row.children) {
-                if (cell.id === blockId) {
-                  tableId = node.id;
-                }
-              }
+            if (row.type !== 'tableRow') {
+              continue;
+            }
+            if (row.id === blockId || row.children.some((cell) => cell.id === blockId)) {
+              rowId = row.id;
+              tableId = node.id;
             }
           }
         }
@@ -788,11 +796,16 @@ export class DocumentSession implements vscode.Disposable {
       }
     };
     visit(this.model.blocks);
-    return tableId;
+    return { ...(rowId ? { rowId } : {}), ...(tableId ? { tableId } : {}) };
   }
 
+  private findRowIdForCell(blockId: string): string | undefined {
+    return this.findRowAndTable(blockId).rowId;
+  }
+
+  /** Only used for translation enqueueing: a cell is translated with its row. */
   private unitIdForBlock(blockId: string): string {
-    return this.findTableIdForCell(blockId) ?? blockId;
+    return this.findRowIdForCell(blockId) ?? blockId;
   }
 
   private applyEdits(webview: vscode.Webview, ops: EditOp[], docRevision: number, lang: LangCode): void {
@@ -908,7 +921,40 @@ export class DocumentSession implements vscode.Disposable {
       for (const change of result.contentChanges) {
         this.enqueueForContentChange(change);
       }
+      if (result.structural) {
+        this.retranslateOutdated(this.affectedTableIds(ops, result.changedBlocks));
+      }
     }
+  }
+
+  /** Tables touched by a structural edit, used to scope the follow-up enqueue. */
+  private affectedTableIds(ops: EditOp[], changedBlocks: string[]): ReadonlySet<string> {
+    const ids = new Set<string>();
+    const consider = (id: string | null | undefined) => {
+      if (!id) {
+        return;
+      }
+      const tableId = this.findRowAndTable(id).tableId;
+      if (tableId) {
+        ids.add(tableId);
+      } else if (this.findBlock(id)?.type === 'table') {
+        ids.add(id);
+      }
+    };
+    for (const op of ops) {
+      if (op.kind === 'content') {
+        continue;
+      }
+      consider('blockId' in op ? op.blockId : undefined);
+      consider('parentId' in op ? op.parentId : undefined);
+      if (op.kind === 'insert') {
+        consider(op.node.id);
+      }
+    }
+    for (const id of changedBlocks) {
+      consider(id);
+    }
+    return ids;
   }
 
   private blocksForContentChanges(changes: ContentChange[]): BlockNode[] {
@@ -939,28 +985,23 @@ export class DocumentSession implements vscode.Disposable {
     this.enqueueTranslation(unitId, change.lang, false);
   }
 
-  private unitAutoWritable(unitId: string, targetLang: LangCode): boolean {
+  /** A unit is enqueueable when at least one of its cells can accept AI text. */
+  private unitHasWritableCell(unitId: string, targetLang: LangCode): boolean {
     const unit = findUnit(this.model, unitId);
     if (!unit) {
       return false;
     }
-    for (const blockId of unit.blockIds) {
+    return unit.blockIds.some((blockId) => {
       const node = this.findBlock(blockId);
       if (!node) {
         return false;
       }
       if (node.type === 'image') {
         const target = node.alt[targetLang];
-        if (target && target.text.trim().length > 0 && target.derivedFrom === null) {
-          return false;
-        }
-      } else if (isLeafBlock(node)) {
-        if (!canAutoTranslate(node, targetLang)) {
-          return false;
-        }
+        return !target || target.text.trim().length === 0 || target.derivedFrom !== null;
       }
-    }
-    return true;
+      return isLeafBlock(node) && canAutoTranslate(node, targetLang);
+    });
   }
 
   private enqueueTranslation(
@@ -985,7 +1026,7 @@ export class DocumentSession implements vscode.Disposable {
       return;
     }
     const targetLang = otherLang(this.model, sourceLang);
-    if (!force && !this.unitAutoWritable(unitId, targetLang)) {
+    if (!force && !this.unitHasWritableCell(unitId, targetLang)) {
       logInfo(`Automatic translation skipped for ${unitId}: ${targetLang} holds manual content.`);
       return;
     }
@@ -1014,6 +1055,7 @@ export class DocumentSession implements vscode.Disposable {
           this.settings.translation.contextBlocks,
           correction,
           this.documentName,
+          force,
         ),
     });
     this.latestTask.set(key, seq);
@@ -1099,13 +1141,31 @@ export class DocumentSession implements vscode.Disposable {
     return primary;
   }
 
-  private retranslateUnit(unitId: string, sourceLang?: LangCode, force = true): void {
-    const resolved = findUnit(this.model, unitId) ? unitId : this.findTableIdForCell(unitId);
-    if (!resolved) {
+  /** Accepts a row id, a cell id, or a legacy table id and enqueues its row units. */
+  private enqueueUnit(unitId: string, sourceLang: LangCode, force: boolean, correction?: string): void {
+    if (findUnit(this.model, unitId)) {
+      this.enqueueTranslation(unitId, sourceLang, force, correction);
       return;
     }
-    const lang = this.chooseSourceLang(resolved, sourceLang);
-    this.enqueueTranslation(resolved, lang, force);
+    const rowId = this.findRowIdForCell(unitId);
+    if (rowId) {
+      this.enqueueTranslation(rowId, sourceLang, force, correction);
+      return;
+    }
+    const node = this.findBlock(unitId);
+    if (node?.type === 'table') {
+      for (const row of node.children) {
+        if (row.type === 'tableRow' && findUnit(this.model, row.id)) {
+          this.enqueueTranslation(row.id, sourceLang, force, correction);
+        }
+      }
+    }
+  }
+
+  private retranslateUnit(unitId: string, sourceLang?: LangCode, force = true): void {
+    const resolved = findUnit(this.model, unitId) ? unitId : this.findRowIdForCell(unitId);
+    const lang = this.chooseSourceLang(resolved ?? unitId, sourceLang);
+    this.enqueueUnit(unitId, lang, force);
   }
 
   private retranslateAll(): void {
@@ -1173,21 +1233,27 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   /** Retranslates only units that are empty or stale for the current pair. */
-  private retranslateOutdated(): void {
+  private retranslateOutdated(affectedTableIds?: ReadonlySet<string>): void {
     if (this.readOnly || this.invalid) {
       return;
     }
     const primary = this.model.meta.primaryLang;
     const secondary = this.model.meta.secondaryLang;
     for (const unit of collectUnits(this.model)) {
+      if (affectedTableIds) {
+        const tableId = unit.kind === 'table-row' ? this.findRowAndTable(unit.id).tableId : undefined;
+        if (!tableId || !affectedTableIds.has(tableId)) {
+          continue;
+        }
+      }
       const primarySource = unitSourceText(this.model, unit, primary);
       const secondarySource = unitSourceText(this.model, unit, secondary);
       if (primarySource && primarySource.trim()) {
-        if (this.unitNeedsTranslation(unit.id, primary, secondary) && this.unitAutoWritable(unit.id, secondary)) {
+        if (this.unitNeedsTranslation(unit.id, primary, secondary) && this.unitHasWritableCell(unit.id, secondary)) {
           this.enqueueTranslation(unit.id, primary, false);
         }
       } else if (secondarySource && secondarySource.trim()) {
-        if (this.unitNeedsTranslation(unit.id, secondary, primary) && this.unitAutoWritable(unit.id, primary)) {
+        if (this.unitNeedsTranslation(unit.id, secondary, primary) && this.unitHasWritableCell(unit.id, primary)) {
           this.enqueueTranslation(unit.id, secondary, false);
         }
       }
@@ -1377,9 +1443,34 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   private async copySource(webview: vscode.Webview, unitId: string, lang: LangCode): Promise<void> {
-    const resolved = findUnit(this.model, unitId) ? unitId : this.findTableIdForCell(unitId);
-    const unit = resolved ? findUnit(this.model, resolved) : undefined;
-    const source = unit ? unitSourceText(this.model, unit, lang) : null;
+    const resolved = findUnit(this.model, unitId)
+      ? unitId
+      : this.findRowIdForCell(unitId) ??
+        (this.findBlock(unitId)?.type === 'table' ? unitId : undefined);
+    if (!resolved) {
+      return;
+    }
+    const unit = findUnit(this.model, resolved);
+    let source: string | null = null;
+    if (unit) {
+      source = unitSourceText(this.model, unit, lang);
+    } else {
+      const table = this.findBlock(resolved);
+      if (table?.type === 'table') {
+        const lines: string[] = [];
+        for (const row of table.children) {
+          if (row.type !== 'tableRow') {
+            continue;
+          }
+          const rowUnit = findUnit(this.model, row.id);
+          const text = rowUnit ? unitSourceText(this.model, rowUnit, lang) : null;
+          if (text) {
+            lines.push(text);
+          }
+        }
+        source = lines.join('\n');
+      }
+    }
     if (!source) {
       return;
     }

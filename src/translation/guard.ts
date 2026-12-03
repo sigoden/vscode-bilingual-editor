@@ -3,9 +3,10 @@ import { isLeafBlock } from '../document/model';
 import { walkBlocks } from '../document/ids';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
 import { validateInlineTranslation, checkLengthDeviation } from '../document/inline/validate';
+import { canAutoTranslate } from '../document/patch';
 import { cloneModel } from '../document/serialize';
 import type { PreparedRequest } from './translator';
-import { findUnit, parseTableMarkdown, sha256, tableToMarkdown, unitSourceText } from './units';
+import { findUnit, parseTableMarkdown, parseTableRowMarkdown, sha256, unitSourceText } from './units';
 
 export interface GuardInput {
   model: BilingualDocument;
@@ -37,6 +38,18 @@ export function checkGuard(input: GuardInput): GuardFailure | null {
   if (!unit.blockIds.every((id, index) => id === input.prepared.unit.blockIds[index])) {
     return 'unit-missing';
   }
+  const expectedTable = input.prepared.unit.table;
+  if (expectedTable) {
+    if (
+      !unit.table ||
+      unit.table.rowIndex !== expectedTable.rowIndex ||
+      unit.table.isHeader !== expectedTable.isHeader ||
+      unit.table.headerBlockIds.length !== expectedTable.headerBlockIds.length ||
+      !unit.table.headerBlockIds.every((id, index) => id === expectedTable.headerBlockIds[index])
+    ) {
+      return 'unit-missing';
+    }
+  }
 
   const nodes = input.prepared.unit.blockIds
     .map((id) => findNode(input.model, id))
@@ -47,7 +60,10 @@ export function checkGuard(input: GuardInput): GuardFailure | null {
   if (input.prepared.unit.kind === 'image-alt' && nodes.some((node) => node.type !== 'image')) {
     return 'unit-missing';
   }
-  if (input.prepared.unit.kind === 'table' && nodes.some((node) => node.type !== 'tableCell')) {
+  if (
+    (input.prepared.unit.kind === 'table' || input.prepared.unit.kind === 'table-row') &&
+    nodes.some((node) => node.type !== 'tableCell')
+  ) {
     return 'unit-missing';
   }
   if (input.prepared.unit.kind === 'leaf' && nodes.some((node) => !isLeafBlock(node) || node.type === 'tableCell')) {
@@ -96,6 +112,7 @@ function findNode(model: BilingualDocument, id: string): BlockNode | undefined {
 export type ValidatedOutput =
   | { kind: 'inline'; nodes: InlineNode[] }
   | { kind: 'table'; rows: InlineNode[][][] }
+  | { kind: 'tableRow'; cells: InlineNode[][] }
   | { kind: 'text'; text: string };
 
 export interface OutputValidation {
@@ -123,6 +140,44 @@ export function validateUnitOutput(
       return { ok: false, reason: 'length-mismatch' };
     }
     return { ok: true, value: { kind: 'text', text: trimmed } };
+  }
+
+  if (prepared.unit.kind === 'table-row') {
+    const parsed = parseTableRowMarkdown(output);
+    if (!parsed) {
+      return { ok: false, reason: 'table-row-shape' };
+    }
+    const expectedColumns = prepared.request.context.table?.columns ?? prepared.unit.blockIds.length;
+    if (parsed.columns !== expectedColumns) {
+      return { ok: false, reason: 'table-column-count' };
+    }
+    const rowIndex = prepared.unit.table?.rowIndex ?? 0;
+    // A ragged row is padded in the source and output, but only real cells are written.
+    for (let column = 0; column < prepared.unit.blockIds.length; column += 1) {
+      const blockId = prepared.unit.blockIds[column];
+      const outputCell = parsed.cells[column];
+      if (!blockId || !outputCell) {
+        return { ok: false, reason: 'table-shape' };
+      }
+      const node = findNode(model, blockId);
+      if (!node || !isLeafBlock(node)) {
+        return { ok: false, reason: 'table-missing' };
+      }
+      const sourceContent = node.langs[prepared.request.sourceLang]?.content ?? [];
+      if (sourceContent.length === 0) {
+        if (outputCell.length > 0) {
+          return { ok: false, reason: 'table-empty-cell' };
+        }
+        continue;
+      }
+      const cellValidation = validateInlineTranslation(sourceContent, inlineToMarkdown(outputCell));
+      if (!cellValidation.ok) {
+        const detail = cellValidation.reason ?? 'invalid';
+        return { ok: false, reason: `table-cell-invalid:r${rowIndex + 1}c${column + 1}:${detail}` };
+      }
+      parsed.cells[column] = cellValidation.nodes ?? [];
+    }
+    return { ok: true, value: { kind: 'tableRow', cells: parsed.cells } };
   }
 
   if (prepared.unit.kind === 'table') {
@@ -219,6 +274,38 @@ export function applyValidatedTranslation(
       };
       changed.push(node);
     }
+    return { model: root, changedBlocks: changed, targetLang };
+  }
+
+  if (prepared.unit.kind === 'table-row' && value.kind === 'tableRow') {
+    const row = findNode(root, prepared.unit.id);
+    if (!row || row.type !== 'tableRow') {
+      return { model: root, changedBlocks: [], targetLang };
+    }
+    prepared.unit.blockIds.forEach((blockId, index) => {
+      const node = findNode(root, blockId);
+      if (!node || !isLeafBlock(node)) {
+        return;
+      }
+      if (!prepared.force && !canAutoTranslate(node, targetLang)) {
+        return;
+      }
+      const content = value.cells[index];
+      if (!content) {
+        return;
+      }
+      const existing = node.langs[targetLang];
+      node.langs[targetLang] = {
+        content,
+        revision: (existing?.revision ?? 0) + 1,
+        origin: 'ai',
+        derivedFrom: {
+          lang: prepared.request.sourceLang,
+          revision: prepared.sourceRevisions[index] ?? 0,
+        },
+      };
+    });
+    changed.push(row);
     return { model: root, changedBlocks: changed, targetLang };
   }
 

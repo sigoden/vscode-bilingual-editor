@@ -29,18 +29,19 @@ function countNeedingLanguage(doc: BilingualDocument, lang: string): number {
   const visit = (nodes: BilingualDocument['blocks']) => {
     for (const node of nodes) {
       if (node.type === 'table') {
-        let missing = false;
         for (const row of node.children) {
-          if ('children' in row) {
-            for (const cell of row.children) {
-              if (cell.type === 'tableCell' && leafNeeds(cell.langs[sourceLang]?.revision, cell.langs[lang])) {
-                missing = true;
-              }
+          if (row.type !== 'tableRow') {
+            continue;
+          }
+          let missing = false;
+          for (const cell of row.children) {
+            if (cell.type === 'tableCell' && leafNeeds(cell.langs[sourceLang]?.revision, cell.langs[lang])) {
+              missing = true;
             }
           }
-        }
-        if (missing) {
-          count += 1;
+          if (missing) {
+            count += 1;
+          }
         }
         continue;
       }
@@ -69,7 +70,15 @@ function unitIds(doc: BilingualDocument): string[] {
   const ids: string[] = [];
   const visit = (nodes: BilingualDocument['blocks']) => {
     for (const node of nodes) {
-      if (node.type === 'table' || node.type === 'image') {
+      if (node.type === 'table') {
+        for (const row of node.children) {
+          if (row.type === 'tableRow') {
+            ids.push(row.id);
+          }
+        }
+        continue;
+      }
+      if (node.type === 'image') {
         ids.push(node.id);
         continue;
       }

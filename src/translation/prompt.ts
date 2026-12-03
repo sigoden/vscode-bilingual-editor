@@ -9,7 +9,8 @@ Rules:
 - Preserve meaning exactly. Do not summarize, expand, explain, or add notes.
 - Preserve Markdown inline syntax: emphasis, strong, strikethrough, inline code, links, and images.
 - Keep URLs, code spans, identifiers, product names, and file paths unchanged.
-- Keep the number and order of table rows and columns identical.
+- A table header may be supplied as read-only context. Never repeat or translate it in the output; return only the translated row.
+- Keep the number and order of columns in that row identical.
 - Output only the translation: no code fences, no quotes, no preface, no explanations.`;
 
 export interface ChatMessage {
@@ -22,10 +23,13 @@ function contextBlock(value: string, index: number): string {
 }
 
 export function buildMessages(request: TranslationRequest): ChatMessage[] {
-  const { before, after } = request.context;
+  const { before, after, table } = request.context;
   const contextParts: string[] = [];
   if (request.context.title) {
     contextParts.push(`Document title: ${request.context.title}`);
+  }
+  if (table && !table.isHeader && table.header) {
+    contextParts.push(`<context label="table-header">\n${table.header}\n</context>`);
   }
   if (before.length > 0) {
     contextParts.push(`Previous source blocks:\n${before.map(contextBlock).join('\n')}`);

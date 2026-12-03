@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TranslationQueue, type QueueStatus } from '../../src/translation/queue';
 import { TranslationError } from '../../src/translation/errors';
-import { sha256 } from '../../src/translation/units';
+import { buildPreparedRequest, sha256 } from '../../src/translation/units';
+import { documentWith, slot } from '../factories';
+import type { BilingualDocument } from '../../src/document/model';
 import type { PreparedRequest, TranslationResult, Translator } from '../../src/translation/translator';
 
 function prepared(source = 'Hello', unitId = 'b_one'): PreparedRequest {
@@ -110,6 +112,96 @@ describe('translation queue', () => {
     expect(translate).toHaveBeenCalledTimes(1);
     expect(results).toHaveLength(2);
     expect(results[1]?.result.target).toBe('translated');
+    queue.dispose();
+  });
+
+  it('runs different rows of one table concurrently but supersedes a row edit', async () => {
+    const resolvers: Array<() => void> = [];
+    const translate = vi.fn(
+      (request: Parameters<Translator['translate']>[0]) =>
+        new Promise<TranslationResult>((resolve) => {
+          resolvers.push(() => resolve(result(`T:${request.source}`)));
+        }),
+    );
+    const translator: Translator = { id: 'test', translate };
+    const { queue, results } = makeQueue(translator, { maxConcurrency: 2, debounceMs: 0 });
+
+    queue.enqueue({
+      unitId: 'b_row_1',
+      targetLang: 'zh-CN',
+      build: () => prepared('row one', 'b_row_1'),
+    });
+    queue.enqueue({
+      unitId: 'b_row_2',
+      targetLang: 'zh-CN',
+      build: () => prepared('row two', 'b_row_2'),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(translate).toHaveBeenCalledTimes(2);
+
+    // A second edit to the same row replaces its in-flight task.
+    queue.enqueue({
+      unitId: 'b_row_1',
+      targetLang: 'zh-CN',
+      build: () => prepared('row one edited', 'b_row_1'),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(translate).toHaveBeenCalledTimes(2);
+
+    resolvers[0]?.();
+    resolvers[1]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(results).toHaveLength(1);
+    expect(results[0]?.result.target).toBe('T:row two');
+    expect(translate).toHaveBeenCalledTimes(3);
+
+    resolvers[2]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(results).toHaveLength(2);
+    expect(results[1]?.result.target).toBe('T:row one edited');
+    queue.dispose();
+  });
+
+  it('misses the response cache when only the read-only header changes', async () => {
+    const translate = vi.fn(async () => result('translated'));
+    const translator: Translator = { id: 'test', translate };
+    const { queue, results } = makeQueue(translator, { debounceMs: 0 });
+
+    const tableWithHeader = (header: string): BilingualDocument =>
+      documentWith([
+        {
+          id: 'b_table',
+          type: 'table',
+          children: [
+            {
+              id: 'b_row_head',
+              type: 'tableRow',
+              children: [{ id: 'b_head_1', type: 'tableCell', attrs: { header: true }, langs: { en: slot(header) } }],
+            },
+            {
+              id: 'b_row_body',
+              type: 'tableRow',
+              children: [{ id: 'b_body_1', type: 'tableCell', langs: { en: slot('Create a new document.') } }],
+            },
+          ],
+        },
+      ]);
+
+    const first = buildPreparedRequest(tableWithHeader('Command'), 'b_row_body', 'en', 'zh-CN', 0);
+    const second = buildPreparedRequest(tableWithHeader('Instructions'), 'b_row_body', 'en', 'zh-CN', 0);
+    if (!first || !second) {
+      throw new Error('No prepared request');
+    }
+    expect(first.request.source).toBe(second.request.source);
+    expect(first.contextHash).not.toBe(second.contextHash);
+
+    queue.enqueue({ unitId: 'b_row_body', targetLang: 'zh-CN', build: () => first });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(1);
+    queue.enqueue({ unitId: 'b_row_body', targetLang: 'zh-CN', build: () => second });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(results).toHaveLength(2);
     queue.dispose();
   });
 

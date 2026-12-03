@@ -9,7 +9,7 @@ import type {
 import { isLeafBlock } from '../document/model';
 import { walkBlocks } from '../document/ids';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
-import { phrasingToInline } from '../document/inline/fromMarkdown';
+import { fromMarkdownInline, phrasingToInline } from '../document/inline/fromMarkdown';
 import { markdownProcessor } from '../document/inline/toMarkdown';
 import type { Root, Table, TableRow } from 'mdast';
 import { createHash } from 'node:crypto';
@@ -35,16 +35,63 @@ export function tableCells(table: BlockNode): LeafBlock[] {
   }
   const cells: LeafBlock[] = [];
   for (const row of table.children) {
-    if (row.type !== 'tableRow') {
-      continue;
-    }
-    for (const cell of row.children) {
-      if (cell.type === 'tableCell') {
-        cells.push(cell);
-      }
-    }
+    cells.push(...tableRowCells(row));
   }
   return cells;
+}
+
+function tableRowCells(row: BlockNode | undefined): LeafBlock[] {
+  if (!row || row.type !== 'tableRow') {
+    return [];
+  }
+  return row.children.filter((cell): cell is LeafBlock => cell.type === 'tableCell');
+}
+
+function tableWidth(table: BlockNode): number {
+  if (table.type !== 'table') {
+    return 1;
+  }
+  return Math.max(1, ...table.children.map((row) => tableRowCells(row).length));
+}
+
+function findTableForRow(model: BilingualDocument, rowId: string): BlockNode | undefined {
+  let found: BlockNode | undefined;
+  walkBlocks(model.blocks, (node) => {
+    if (node.type !== 'table') {
+      return;
+    }
+    if (node.children.some((row) => row.id === rowId)) {
+      found = node;
+    }
+  });
+  return found;
+}
+
+function markdownTableRow(cells: LeafBlock[], lang: LangCode, width: number): string {
+  const values = cells.map((cell) =>
+    escapeTableCell(inlineToMarkdown(cell.langs[lang]?.content ?? [])),
+  );
+  while (values.length < width) {
+    values.push('');
+  }
+  return `| ${values.join(' | ')} |`;
+}
+
+/** Serializes the header row of the table containing `rowId`, padded to its full width. */
+export function tableHeaderMarkdown(
+  model: BilingualDocument,
+  rowId: string,
+  lang: LangCode,
+): string {
+  const table = findTableForRow(model, rowId);
+  if (!table || table.type !== 'table') {
+    return '';
+  }
+  const header = table.children.find((row) => row.type === 'tableRow');
+  if (!header) {
+    return '';
+  }
+  return markdownTableRow(tableRowCells(header), lang, tableWidth(table));
 }
 
 export function collectUnits(model: BilingualDocument): TranslationUnit[] {
@@ -54,16 +101,26 @@ export function collectUnits(model: BilingualDocument): TranslationUnit[] {
   const visit = (nodes: BlockNode[]) => {
     for (const node of nodes) {
       if (node.type === 'table') {
-        const cells = tableCells(node);
-        if (cells.length > 0) {
-          units.push({
-            id: node.id,
-            kind: 'table',
-            blockIds: cells.map((cell) => cell.id),
-            blockType: 'table',
-            attrs: node.attrs,
-            order: order++,
-          });
+        const headerBlockIds = tableRowCells(
+          node.children.find((row) => row.type === 'tableRow'),
+        ).map((cell) => cell.id);
+        let rowIndex = 0;
+        for (const row of node.children) {
+          if (row.type !== 'tableRow') {
+            continue;
+          }
+          const cellIds = tableRowCells(row).map((cell) => cell.id);
+          if (cellIds.length > 0) {
+            units.push({
+              id: row.id,
+              kind: 'table-row',
+              blockIds: cellIds,
+              blockType: 'tableRow',
+              order: order++,
+              table: { rowIndex, isHeader: rowIndex === 0, headerBlockIds: [...headerBlockIds] },
+            });
+          }
+          rowIndex += 1;
         }
         continue;
       }
@@ -184,6 +241,53 @@ export function parseTableMarkdown(markdown: string): { rows: InlineNode[][][]; 
   return { rows, columns };
 }
 
+export interface ParsedTableRow {
+  cells: InlineNode[][];
+  columns: number;
+}
+
+/**
+ * Parses exactly one Markdown table row. Escaped pipes stay inside their cell;
+ * a delimiter row or multi-line input is never a valid translated row.
+ */
+export function parseTableRowMarkdown(line: string): ParsedTableRow | null {
+  const trimmed = line.trim();
+  if (!trimmed || /[\r\n]/.test(trimmed)) {
+    return null;
+  }
+  let value = trimmed;
+  if (value.startsWith('|')) {
+    value = value.slice(1);
+  }
+  if (value.endsWith('|') && !value.endsWith('\\|')) {
+    value = value.slice(0, -1);
+  }
+  const parts: string[] = [];
+  let current = '';
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index];
+    if (char === '\\' && value[index + 1] === '|') {
+      current += '\\|';
+      index += 1;
+      continue;
+    }
+    if (char === '|') {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  parts.push(current);
+  if (parts.every((part) => /^:?-+:?$/.test(part.trim()))) {
+    return null;
+  }
+  return {
+    cells: parts.map((part) => fromMarkdownInline(part.trim())),
+    columns: parts.length,
+  };
+}
+
 function imageAltSource(image: ImageBlock, lang: LangCode): string {
   return image.alt[lang]?.text ?? '';
 }
@@ -238,6 +342,14 @@ export function unitSourceText(
       return null;
     }
     return tableToMarkdown(model, table, lang);
+  }
+  if (unit.kind === 'table-row') {
+    const row = findNode(model, unit.id);
+    if (!row || row.type !== 'tableRow') {
+      return null;
+    }
+    const table = findTableForRow(model, unit.id);
+    return markdownTableRow(tableRowCells(row), lang, table ? tableWidth(table) : unit.blockIds.length);
   }
   const image = findNode(model, unit.id);
   if (!image || image.type !== 'image') {
@@ -294,12 +406,26 @@ export function buildPreparedRequest(
   contextBlocks: number,
   correction?: string,
   documentTitle?: string,
+  force = false,
 ): PreparedRequest | null {
   const snapshot = buildUnitSnapshot(model, unitId, sourceLang, targetLang);
   if (!snapshot) {
     return null;
   }
   const context = contextUnits(model, snapshot.unit.order, sourceLang, contextBlocks);
+  const header = snapshot.unit.kind === 'table-row'
+    ? tableHeaderMarkdown(model, snapshot.unit.id, sourceLang)
+    : '';
+  const tableContext = snapshot.unit.kind === 'table-row'
+    ? {
+        table: {
+          header,
+          rowIndex: snapshot.unit.table?.rowIndex ?? 0,
+          isHeader: snapshot.unit.table?.isHeader ?? false,
+          columns: parseTableRowMarkdown(header)?.columns ?? snapshot.unit.blockIds.length,
+        },
+      }
+    : {};
   const request: TranslationRequest = {
     unit: {
       id: snapshot.unit.id,
@@ -317,6 +443,7 @@ export function buildPreparedRequest(
       ...(documentTitle ? { title: documentTitle } : {}),
       before: context.before,
       after: context.after,
+      ...tableContext,
     },
     ...(correction ? { correction } : {}),
   };
@@ -325,6 +452,8 @@ export function buildPreparedRequest(
     unit: snapshot.unit,
     sourceRevisions: snapshot.sourceRevisions,
     targetRevisions: snapshot.targetRevisions,
+    force,
+    contextHash: header ? sha256(header) : undefined,
   };
 }
 

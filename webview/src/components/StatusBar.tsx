@@ -13,7 +13,11 @@ function unitIds(doc: BilingualDocument): string[] {
   const visit = (nodes: BilingualDocument['blocks']) => {
     for (const node of nodes) {
       if (node.type === 'table') {
-        ids.push(node.id);
+        for (const row of node.children) {
+          if (row.type === 'tableRow') {
+            ids.push(row.id);
+          }
+        }
         continue;
       }
       if (node.type === 'image') {

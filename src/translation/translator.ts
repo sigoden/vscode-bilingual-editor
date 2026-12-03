@@ -1,8 +1,16 @@
 import type { BlockType, LangCode } from '../document/model';
 
+export type TranslationUnitKind = 'leaf' | 'table' | 'table-row' | 'image-alt';
+
+export interface TableUnitMetadata {
+  rowIndex: number;
+  isHeader: boolean;
+  headerBlockIds: string[];
+}
+
 export interface TranslationUnitRequest {
   id: string;
-  kind: 'leaf' | 'table' | 'image-alt';
+  kind: TranslationUnitKind;
   blockIds: string[];
   blockType: BlockType;
   attrs?: Record<string, unknown>;
@@ -15,7 +23,12 @@ export interface TranslationRequest {
   source: string;
   sourceRevision: number;
   sourceHash: string;
-  context: { title?: string; before: string[]; after: string[] };
+  context: {
+    title?: string;
+    before: string[];
+    after: string[];
+    table?: { header: string; rowIndex: number; isHeader: boolean; columns: number };
+  };
   correction?: string;
 }
 
@@ -43,11 +56,13 @@ export interface ProviderConfig {
 
 export interface TranslationUnit {
   id: string;
-  kind: 'leaf' | 'table' | 'image-alt';
+  kind: TranslationUnitKind;
   blockIds: string[];
   blockType: BlockType;
   attrs?: Record<string, unknown>;
   order: number;
+  /** Host-only metadata used by the guard; it is never sent to providers. */
+  table?: TableUnitMetadata;
 }
 
 export interface PreparedRequest {
@@ -55,4 +70,8 @@ export interface PreparedRequest {
   unit: TranslationUnit;
   sourceRevisions: number[];
   targetRevisions: number[];
+  /** Explicit retranslation may overwrite manual target cells. */
+  force?: boolean;
+  /** Hash of read-only context; a header change misses the response cache. */
+  contextHash?: string;
 }

@@ -2,14 +2,97 @@ import { describe, expect, it } from 'vitest';
 import { applyValidatedTranslation, checkGuard, validateUnitOutput } from '../../src/translation/guard';
 import { buildPreparedRequest, sha256 } from '../../src/translation/units';
 import { documentWith, paragraph, slot } from '../factories';
-import type { LeafBlock } from '../../src/document/model';
+import type { BilingualDocument, LeafBlock } from '../../src/document/model';
 
-function preparedFor(doc: ReturnType<typeof documentWith>, unitId = 'b_one') {
-  const prepared = buildPreparedRequest(doc, unitId, 'en', 'zh-CN', 0);
+function preparedFor(doc: BilingualDocument, unitId = 'b_one', force = false) {
+  const prepared = buildPreparedRequest(doc, unitId, 'en', 'zh-CN', 0, undefined, undefined, force);
   if (!prepared) {
     throw new Error('No prepared request');
   }
   return prepared;
+}
+
+function rowTableDoc(): BilingualDocument {
+  return documentWith([
+    {
+      id: 'b_table',
+      type: 'table',
+      children: [
+        {
+          id: 'b_row_head',
+          type: 'tableRow',
+          children: [
+            { id: 'b_head_1', type: 'tableCell', attrs: { header: true }, langs: { en: slot('Description') } },
+            { id: 'b_head_2', type: 'tableCell', attrs: { header: true }, langs: { en: slot('Command') } },
+          ],
+        },
+        {
+          id: 'b_row_body',
+          type: 'tableRow',
+          children: [
+            { id: 'b_body_1', type: 'tableCell', langs: { en: slot('Create a new document.', { revision: 4 }) } },
+            { id: 'b_body_2', type: 'tableCell', langs: { en: slot('Run it.', { revision: 5 }) } },
+          ],
+        },
+      ],
+    },
+  ]);
+}
+
+function headerDoc(): BilingualDocument {
+  const doc = rowTableDoc();
+  const table = doc.blocks[0];
+  if (table?.type !== 'table') {
+    throw new Error('No table');
+  }
+  return documentWith([{ ...table, children: table.children.slice(0, 1) }]);
+}
+
+function withHeaderCellIds(doc: BilingualDocument, id: string): BilingualDocument {
+  const table = doc.blocks[0];
+  if (table?.type !== 'table') {
+    throw new Error('No table');
+  }
+  const first = table.children[0];
+  if (!first || first.type !== 'tableRow') {
+    throw new Error('No header row');
+  }
+  const renamed = { ...first, children: [{ ...first.children[0]!, id }, ...first.children.slice(1)] };
+  return documentWith([{ ...table, children: [renamed, ...table.children.slice(1)] }]);
+}
+
+function withHeaderText(doc: BilingualDocument, text: string): BilingualDocument {
+  const table = doc.blocks[0];
+  if (table?.type !== 'table') {
+    throw new Error('No table');
+  }
+  const first = table.children[0];
+  if (!first || first.type !== 'tableRow') {
+    throw new Error('No header row');
+  }
+  const cell = first.children[0];
+  if (!cell || cell.type !== 'tableCell') {
+    throw new Error('No header cell');
+  }
+  const changed = { ...cell, langs: { en: slot(text) } };
+  return documentWith([{ ...table, children: [{ ...first, children: [changed, ...first.children.slice(1)] }, ...table.children.slice(1)] }]);
+}
+
+function withTakenOverCell(doc: BilingualDocument): BilingualDocument {
+  const table = doc.blocks[0];
+  if (table?.type !== 'table') {
+    throw new Error('No table');
+  }
+  const body = table.children[1];
+  if (!body || body.type !== 'tableRow') {
+    throw new Error('No body row');
+  }
+  const cell = body.children[1];
+  if (!cell || cell.type !== 'tableCell') {
+    throw new Error('No body cell');
+  }
+  const changed = { ...cell, langs: { en: slot('Run it.', { revision: 5 }), 'zh-CN': slot('Mine', { revision: 1, origin: 'user' as const }) } };
+  return documentWith([{ ...table, children: [table.children[0]!, { ...body, children: [body.children[0]!, changed] }] }]);
 }
 
 describe('translation guard', () => {
@@ -61,47 +144,42 @@ describe('translation guard', () => {
     ).toBe('session-disposed');
   });
 
-  it('rejects output that changes links or table shape', () => {
-    const doc = documentWith([
-      paragraph('b_one', {
-        en: {
-          content: [
-            { type: 'text', text: 'Read ' },
-            { type: 'text', text: 'docs', marks: [{ type: 'link', attrs: { href: 'https://a' } }] },
-          ],
-          revision: 1,
-          origin: 'import',
-          derivedFrom: null,
-        },
-      }),
-    ]);
-    const prepared = preparedFor(doc);
-    expect(validateUnitOutput(doc, prepared, 'Lisez [docs](https://b)').ok).toBe(false);
-
-    const tableDoc = documentWith([
-      {
-        id: 'b_table',
-        type: 'table',
-        children: [
-          {
-            id: 'b_row',
-            type: 'tableRow',
-            children: [
-              { id: 'b_c1', type: 'tableCell', langs: { en: slot('A') } },
-              { id: 'b_c2', type: 'tableCell', langs: { en: slot('B') } },
-            ],
-          },
-        ],
-      },
-    ]);
-    const tablePrepared = preparedFor(tableDoc, 'b_table');
-    expect(validateUnitOutput(tableDoc, tablePrepared, '| A |\n| --- |\n| x |').ok).toBe(false);
-    const valid = validateUnitOutput(tableDoc, tablePrepared, '| 甲 | 乙 |\n| --- | --- |');
-    expect(valid.ok).toBe(true);
+  it('drops a row result when the row or its header cells change structurally', () => {
+    const doc = rowTableDoc();
+    const prepared = preparedFor(doc, 'b_row_body');
+    const check = (model: BilingualDocument) =>
+      checkGuard({ model, prepared, alive: true, currentTaskId: 1, latestTaskId: 1 });
+    expect(check(doc)).toBeNull();
+    expect(check(headerDoc())).toBe('unit-missing');
+    expect(check(withHeaderCellIds(doc, 'b_head_renamed'))).toBe('unit-missing');
+    // Header text is read-only context only; changing it must not drop a row task.
+    expect(check(withHeaderText(doc, 'Renamed header'))).toBeNull();
+    expect(check(withTakenOverCell(doc))).toBe('target-takeover');
   });
 
-  it('accepts terse CJK cells and applies the whole table', () => {
-    const doc = documentWith([
+  it('accepts one translated row but rejects an echoed header or delimiter row', () => {
+    const doc = rowTableDoc();
+    const prepared = preparedFor(doc, 'b_row_body');
+    const valid = validateUnitOutput(doc, prepared, '| 创建新文档。 | 运行它。 |');
+    expect(valid.ok).toBe(true);
+    expect(valid.value).toMatchObject({ kind: 'tableRow' });
+    expect(validateUnitOutput(doc, prepared, '| 描述 | 命令 |\n| --- | --- |\n| 新文档 | 运行它。 |').reason).toBe(
+      'table-row-shape',
+    );
+    expect(validateUnitOutput(doc, prepared, '| --- | --- |').reason).toBe('table-row-shape');
+  });
+
+  it('reports row cell coordinates, column mismatch and empty source cells', () => {
+    const doc = rowTableDoc();
+    const prepared = preparedFor(doc, 'b_row_body');
+    expect(validateUnitOutput(doc, prepared, '| 命令 | 好 |').reason).toBe(
+      'table-cell-invalid:r2c2:too-short',
+    );
+    expect(validateUnitOutput(doc, prepared, '| 创建新文档。 | 运行它。 | 额外 |').reason).toBe(
+      'table-column-count',
+    );
+
+    const withEmptyCell = documentWith([
       {
         id: 'b_table',
         type: 'table',
@@ -110,73 +188,25 @@ describe('translation guard', () => {
             id: 'b_row_head',
             type: 'tableRow',
             children: [
-              { id: 'b_head_1', type: 'tableCell', attrs: { header: true }, langs: { en: slot('Description') } },
-              { id: 'b_head_2', type: 'tableCell', attrs: { header: true }, langs: { en: slot('Command') } },
+              { id: 'b_h1', type: 'tableCell', attrs: { header: true }, langs: { en: slot('A') } },
+              { id: 'b_h2', type: 'tableCell', attrs: { header: true }, langs: { en: slot('B') } },
             ],
           },
           {
             id: 'b_row_body',
             type: 'tableRow',
             children: [
-              { id: 'b_body_1', type: 'tableCell', langs: { en: slot('Create a new document.') } },
-              { id: 'b_body_2', type: 'tableCell', langs: { en: slot('Run it.') } },
+              { id: 'b_body_1', type: 'tableCell', langs: { en: slot('Command') } },
+              { id: 'b_body_2', type: 'tableCell', langs: { en: slot('') } },
             ],
           },
         ],
       },
     ]);
-    const prepared = preparedFor(doc, 'b_table');
-    const output = '| 描述 | 命令 |\n| --- | --- |\n| 创建新文档。 | 运行它。 |';
-    const validation = validateUnitOutput(doc, prepared, output);
-    expect(validation.ok).toBe(true);
-    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
-    expect(applied.changedBlocks.map((block) => block.id)).toEqual([
-      'b_head_1',
-      'b_head_2',
-      'b_body_1',
-      'b_body_2',
-    ]);
-    const table = applied.model.blocks[0];
-    const cells =
-      table?.type === 'table'
-        ? table.children.flatMap((row) => ('children' in row ? row.children : []))
-        : [];
-    expect(cells).toHaveLength(4);
-    for (const cell of cells) {
-      expect(cell).toMatchObject({
-        type: 'tableCell',
-        langs: {
-          'zh-CN': {
-            revision: 1,
-            origin: 'ai',
-            derivedFrom: { lang: 'en', revision: 1 },
-          },
-        },
-      });
-    }
-  });
-
-  it('reports the failing table cell coordinates', () => {
-    const doc = documentWith([
-      {
-        id: 'b_table',
-        type: 'table',
-        children: [
-          {
-            id: 'b_row',
-            type: 'tableRow',
-            children: [
-              { id: 'b_c1', type: 'tableCell', langs: { en: slot('Command') } },
-              { id: 'b_c2', type: 'tableCell', langs: { en: slot('Description') } },
-            ],
-          },
-        ],
-      },
-    ]);
-    const prepared = preparedFor(doc, 'b_table');
-    const validation = validateUnitOutput(doc, prepared, '| 命令 | 好 |\n| --- | --- |');
-    expect(validation.ok).toBe(false);
-    expect(validation.reason).toBe('table-cell-invalid:r1c2:too-short');
+    const emptyPrepared = preparedFor(withEmptyCell, 'b_row_body');
+    expect(validateUnitOutput(withEmptyCell, emptyPrepared, '| 命令 | 多余 |').reason).toBe(
+      'table-empty-cell',
+    );
   });
 
   it('accepts terse image alt translations', () => {
@@ -222,6 +252,64 @@ describe('applying validated translation', () => {
     const validation = validateUnitOutput(doc, prepared, '```\n```');
     expect(validation.ok).toBe(false);
     expect((doc.blocks[0] as LeafBlock).langs['zh-CN']?.content).toEqual([{ type: 'text', text: '你好' }]);
+  });
+
+  it('writes only row cells and uses each cell source revision', () => {
+    const doc = withTakenOverCell(rowTableDoc());
+    const prepared = preparedFor(doc, 'b_row_body');
+    const validation = validateUnitOutput(doc, prepared, '| 创建新文档。 | 运行它。 |');
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    expect(applied.changedBlocks.map((block) => block.id)).toEqual(['b_row_body']);
+
+    const table = applied.model.blocks[0];
+    if (table?.type !== 'table') {
+      throw new Error('No table');
+    }
+    const header = table.children[0];
+    if (!header || header.type !== 'tableRow') {
+      throw new Error('No header row');
+    }
+    for (const cell of header.children) {
+      if (cell.type === 'tableCell') {
+        expect(cell.langs['zh-CN']).toBeUndefined();
+      }
+    }
+    const body = table.children[1];
+    if (!body || body.type !== 'tableRow') {
+      throw new Error('No body row');
+    }
+    const [first, second] = body.children;
+    expect(first).toMatchObject({
+      type: 'tableCell',
+      langs: { 'zh-CN': { origin: 'ai', revision: 1, derivedFrom: { lang: 'en', revision: 4 } } },
+    });
+    expect(second).toMatchObject({
+      type: 'tableCell',
+      langs: { 'zh-CN': { origin: 'user', revision: 1, derivedFrom: null } },
+    });
+  });
+
+  it('overwrites a manual row cell only when forced', () => {
+    const doc = withTakenOverCell(rowTableDoc());
+    const prepared = preparedFor(doc, 'b_row_body', true);
+    expect(prepared.force).toBe(true);
+    const validation = validateUnitOutput(doc, prepared, '| 创建新文档。 | 运行它。 |');
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    const table = applied.model.blocks[0];
+    if (table?.type !== 'table') {
+      throw new Error('No table');
+    }
+    const body = table.children[1];
+    if (!body || body.type !== 'tableRow') {
+      throw new Error('No body row');
+    }
+    const second = body.children[1];
+    expect(second).toMatchObject({
+      type: 'tableCell',
+      langs: { 'zh-CN': { origin: 'ai', revision: 2, derivedFrom: { lang: 'en', revision: 5 } } },
+    });
   });
 
   it('source and target hashes match after preparation', () => {
