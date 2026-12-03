@@ -56,26 +56,24 @@ describe('markdown source sync', () => {
     expect(result.model.meta.sourceMarkdownPath).toBe('docs/source.md');
   });
 
-  it('updates frontmatter and end-of-line metadata from the source Markdown', () => {
+  it('imports frontmatter as a translatable block and updates end-of-line metadata', () => {
     const model = documentWith([
       paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
     ]);
-    model.meta.frontmatter = '---\nold: value\n---\n';
 
-    const imported = previewMarkdownSync(
-      model,
-      '---\r\nname: demo\r\n---\r\n\r\nHello\r\n',
-      { sourceLang: 'en', now: NOW },
-    );
-    expect(imported.model.meta.frontmatter).toBe('---\r\nname: demo\r\n---\r\n\r\n');
+    const source = '---\r\nname: demo\r\n---\r\n\r\nHello\r\n';
+    const imported = previewMarkdownSync(model, source, { sourceLang: 'en', now: NOW });
+    expect(imported.model.meta).not.toHaveProperty('frontmatter');
     expect(imported.model.meta.eol).toBe('crlf');
-    expect(documentToMarkdown(imported.model, 'en')).toBe('---\r\nname: demo\r\n---\r\n\r\nHello\r\n');
+    expect(imported.model.blocks.map((block) => block.type)).toEqual(['paragraph', 'paragraph']);
+    expect(imported.translationUnitIds).toHaveLength(1);
+    expect(documentToMarkdown(imported.model, 'en')).toBe(source);
 
     const cleared = previewMarkdownSync(imported.model, 'Hello\n', {
       sourceLang: 'en',
       now: NOW,
     });
-    expect(cleared.model.meta.frontmatter).toBeUndefined();
+    expect(cleared.model.blocks.map((block) => block.type)).toEqual(['paragraph']);
     expect(cleared.model.meta.eol).toBeUndefined();
   });
 

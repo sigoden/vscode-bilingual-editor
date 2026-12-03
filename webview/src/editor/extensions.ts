@@ -100,6 +100,25 @@ const BlankBefore = Extension.create({
   },
 });
 
+const Frontmatter = Extension.create({
+  name: 'frontmatter',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['paragraph'],
+        attributes: {
+          frontmatter: {
+            default: false,
+            parseHTML: (element) => element.getAttribute('data-frontmatter') === 'true',
+            renderHTML: (attributes) =>
+              attributes.frontmatter === true ? { 'data-frontmatter': 'true' } : {},
+          },
+        },
+      },
+    ];
+  },
+});
+
 const ListIndent = Extension.create({
   name: 'listIndent',
   addKeyboardShortcuts() {
@@ -150,6 +169,7 @@ export function createExtensions(placeholder = 'Start writing…') {
     TableCell,
     RawBlock,
     BlankBefore,
+    Frontmatter,
     ListIndent,
     BlockId,
     createPlaceholder(placeholder),

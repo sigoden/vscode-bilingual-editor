@@ -647,11 +647,6 @@ export function previewMarkdownSync(
   const blocks = mergeSiblings(model.blocks, imported.blocks, sourceLang, stats);
   const next = cloneModel(model);
   next.blocks = ensureUniqueIds(blocks).blocks;
-  if (imported.meta.frontmatter !== undefined) {
-    next.meta.frontmatter = imported.meta.frontmatter;
-  } else {
-    delete next.meta.frontmatter;
-  }
   if (imported.meta.eol !== undefined) {
     next.meta.eol = imported.meta.eol;
   } else {

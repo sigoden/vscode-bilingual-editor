@@ -124,6 +124,20 @@ export class DocumentManager implements vscode.Disposable {
     }
   }
 
+  /**
+   * Drops an open session without writing its model back. Used when a file is
+   * about to be replaced, so a stale session cannot race the new content.
+   */
+  close(uri: vscode.Uri): void {
+    const key = uri.toString();
+    const session = this.sessions.get(key);
+    this.sessions.delete(key);
+    if (this.active === session) {
+      this.active = undefined;
+    }
+    session?.dispose({ flush: false });
+  }
+
   all(): DocumentSession[] {
     return [...this.sessions.values()].filter((session) => !session.isDisposed);
   }

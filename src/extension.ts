@@ -173,6 +173,7 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
   );
 
   const uri = vscode.Uri.file(managed ?? legacy);
+  await closeEditorsFor(uri);
   await ensureParentDirectory(uri);
   document.meta.sourceMarkdownPath = encodeSourceMarkdownPath(uri, selected);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(document)));
@@ -285,6 +286,31 @@ async function ensureParentDirectory(uri: vscode.Uri): Promise<void> {
     }
     current = path.join(current, segment);
     await vscode.workspace.fs.createDirectory(vscode.Uri.file(current));
+  }
+}
+
+/**
+ * Discards an open editor for a file that is about to be replaced. Without this,
+ * a session left over from the old file (for example after its folder was
+ * deleted) can write a stale model while the new document is being created.
+ */
+async function closeEditorsFor(uri: vscode.Uri): Promise<void> {
+  const key = uri.toString();
+  manager?.close(uri);
+  const tabs: vscode.Tab[] = [];
+  for (const group of vscode.window.tabGroups.all) {
+    for (const tab of group.tabs) {
+      const input = tab.input;
+      if (
+        (input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputText) &&
+        input.uri.toString() === key
+      ) {
+        tabs.push(tab);
+      }
+    }
+  }
+  if (tabs.length > 0) {
+    await vscode.window.tabGroups.close(tabs, true);
   }
 }
 

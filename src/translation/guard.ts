@@ -1,5 +1,5 @@
 import type { BlockNode, BilingualDocument, ImageBlock, InlineNode, LeafBlock, TextSlot } from '../document/model';
-import { isLeafBlock } from '../document/model';
+import { inlineToPlainText, isLeafBlock, plainTextToInline } from '../document/model';
 import { walkBlocks } from '../document/ids';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
 import { validateInlineTranslation, checkLengthDeviation } from '../document/inline/validate';
@@ -237,6 +237,17 @@ export function validateUnitOutput(
     return { ok: false, reason: 'leaf-missing' };
   }
   const source = leaf.langs[prepared.request.sourceLang]?.content ?? [];
+  if (leaf.attrs?.frontmatter === true) {
+    const trimmed = output.trim();
+    if (!trimmed) {
+      return { ok: false, reason: 'empty-output' };
+    }
+    const lengthIssue = checkLengthDeviation(inlineToPlainText(source), trimmed);
+    if (lengthIssue) {
+      return { ok: false, reason: lengthIssue };
+    }
+    return { ok: true, value: { kind: 'inline', nodes: plainTextToInline(trimmed) } };
+  }
   const validation = validateInlineTranslation(source, output);
   if (!validation.ok) {
     return { ok: false, reason: validation.reason };

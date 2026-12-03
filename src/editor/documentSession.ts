@@ -1887,7 +1887,7 @@ export class DocumentSession implements vscode.Disposable {
     }
   }
 
-  dispose(): void {
+  dispose(options: { flush?: boolean } = {}): void {
     if (this.disposed) {
       return;
     }
@@ -1895,7 +1895,7 @@ export class DocumentSession implements vscode.Disposable {
     logInfo(`Session closed ${this.uri.fsPath}.`);
     this.queue?.dispose();
     const persistence = this.persistence;
-    if (this.invalid || this.readOnly) {
+    if (options.flush === false || this.invalid || this.readOnly) {
       persistence.dispose();
     } else {
       void persistence.flush().finally(() => persistence.dispose());

@@ -229,6 +229,24 @@ describe('translation guard', () => {
     const validation = validateUnitOutput(doc, prepared, '描述');
     expect(validation.ok).toBe(true);
   });
+
+  it('translates frontmatter as plain text without Markdown escaping', () => {
+    const doc = documentWith([
+      {
+        id: 'b_fm',
+        type: 'paragraph',
+        attrs: { frontmatter: true },
+        langs: { en: slot('---\nname: demo\n---') },
+      },
+    ]);
+    const prepared = preparedFor(doc, 'b_fm');
+    expect(prepared.request.source).toBe('---\nname: demo\n---');
+    const validation = validateUnitOutput(doc, prepared, '---\n名称：演示\n---');
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    const leaf = applied.model.blocks[0] as LeafBlock;
+    expect(inlineToPlainText(leaf.langs['zh-CN']?.content ?? [])).toBe('---\n名称：演示\n---');
+  });
 });
 
 describe('applying validated translation', () => {

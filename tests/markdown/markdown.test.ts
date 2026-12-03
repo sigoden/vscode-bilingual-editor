@@ -5,6 +5,7 @@ import { markdownToDocument } from '../../src/document/markdown/import';
 import { documentToMarkdown } from '../../src/document/markdown/export';
 import { serializeDocument } from '../../src/document/serialize';
 import { parseText } from '../../src/document/migration';
+import { collectUnits, unitSourceText } from '../../src/translation/units';
 import type { BlockNode } from '../../src/document/model';
 
 const markdown = readFileSync(join(__dirname, 'fixtures', 'article.md'), 'utf8');
@@ -89,12 +90,12 @@ describe('json round trip', () => {
     expect(serializeDocument(parsed)).toBe(json);
   });
 
-  it('preserves frontmatter and end-of-line metadata', () => {
+  it('preserves end-of-line metadata', () => {
     const doc = markdownToDocument('---\r\nname: demo\r\n---\r\n\r\nBody\r\n', { lang: 'en' });
     const json = serializeDocument(doc);
     const parsed = parseText(json);
-    expect(parsed.meta.frontmatter).toBe('---\r\nname: demo\r\n---\r\n\r\n');
     expect(parsed.meta.eol).toBe('crlf');
+    expect(parsed.meta).not.toHaveProperty('frontmatter');
     expect(serializeDocument(parsed)).toBe(json);
   });
 });
@@ -138,6 +139,23 @@ describe('markdown formatting preservation', () => {
     expect(roundTrip(source)).toBe(source);
   });
 
+  it('keeps the frontmatter visible and translatable', () => {
+    const source = '---\nname: demo\ndescription: hello\n---\n\nBody\n';
+    const doc = markdownToDocument(source, { lang: 'en' });
+    expect(doc.meta).not.toHaveProperty('frontmatter');
+    const frontmatter = doc.blocks[0];
+    expect(frontmatter?.type).toBe('paragraph');
+    expect(
+      frontmatter?.type === 'paragraph' ? frontmatter.attrs?.frontmatter : undefined,
+    ).toBe(true);
+    expect(doc.blocks[1]?.type).toBe('paragraph');
+    const unit = collectUnits(doc).find((candidate) => candidate.id === frontmatter?.id);
+    expect(unit).toBeDefined();
+    expect(unitSourceText(doc, unit!, 'en')).toBe(
+      '---\nname: demo\ndescription: hello\n---\n\n',
+    );
+  });
+
   it('round-trips CRLF frontmatter byte for byte', () => {
     const source = [
       '---',
@@ -153,18 +171,9 @@ describe('markdown formatting preservation', () => {
       '',
     ].join('\r\n');
     const doc = markdownToDocument(source, { lang: 'en' });
-    expect(doc.meta.frontmatter).toBe(
-      [
-        '---',
-        'name: xvideo',
-        'description: "Use for YouTube/Bilibili videos — local `xvideo` CLI (yt-dlp wrapper)."',
-        '---',
-        '',
-        '',
-      ].join('\r\n'),
-    );
     expect(doc.meta.eol).toBe('crlf');
-    expect(doc.blocks.map((block) => block.type)).toEqual(['heading', 'orderedList']);
+    expect(doc.blocks[0]?.type).toBe('paragraph');
+    expect(doc.blocks.map((block) => block.type)).toContain('orderedList');
     expect(roundTrip(source)).toBe(source);
   });
 
@@ -195,7 +204,7 @@ describe('markdown formatting preservation', () => {
 
   it('leaves unterminated frontmatter to the Markdown parser', () => {
     const doc = markdownToDocument('---\nname: demo\nBody\n', { lang: 'en' });
-    expect(doc.meta.frontmatter).toBeUndefined();
+    expect(doc.meta).not.toHaveProperty('frontmatter');
     expect(doc.blocks[0]?.type).toBe('horizontalRule');
   });
 });

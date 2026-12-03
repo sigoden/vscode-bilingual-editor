@@ -13,8 +13,6 @@ export interface DocumentMeta {
   updatedAt: string;
   /** Path to the Markdown source, relative to its workspace folder when possible. */
   sourceMarkdownPath?: string;
-  /** Raw YAML frontmatter block, including delimiters, preserved verbatim. */
-  frontmatter?: string;
   /** Line endings of the source Markdown; LF is assumed when omitted. */
   eol?: 'lf' | 'crlf';
 }
@@ -181,6 +179,25 @@ export function inlineToPlainText(nodes: InlineNode[]): string {
       result += node.attrs.alt ?? '';
     }
   }
+  return result;
+}
+
+/** Inverse of inlineToPlainText: one line per hard break, CRLF normalized to LF. */
+export function plainTextToInline(text: string): InlineNode[] {
+  const normalized = text.replace(/\r\n/g, '\n');
+  if (normalized.length === 0) {
+    return [];
+  }
+  const lines = normalized.split('\n');
+  const result: InlineNode[] = [];
+  lines.forEach((line, index) => {
+    if (index > 0) {
+      result.push({ type: 'hardBreak' });
+    }
+    if (line.length > 0) {
+      result.push({ type: 'text', text: line });
+    }
+  });
   return result;
 }
 

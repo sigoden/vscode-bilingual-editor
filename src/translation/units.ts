@@ -6,7 +6,7 @@ import type {
   LangCode,
   LeafBlock,
 } from '../document/model';
-import { isLeafBlock } from '../document/model';
+import { inlineToPlainText, isLeafBlock } from '../document/model';
 import { walkBlocks } from '../document/ids';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
 import { fromMarkdownInline, phrasingToInline } from '../document/inline/fromMarkdown';
@@ -333,6 +333,9 @@ export function unitSourceText(
     const node = findNode(model, unit.id);
     if (!node || !isLeafBlock(node)) {
       return null;
+    }
+    if (node.attrs?.frontmatter === true) {
+      return inlineToPlainText(node.langs[lang]?.content ?? []);
     }
     return inlineToMarkdown(node.langs[lang]?.content ?? []);
   }

@@ -166,6 +166,9 @@ export function logicalFromPm(node: PMNode): LogicalNode | null {
     if (key === 'blankBefore' && value !== true) {
       continue;
     }
+    if (key === 'frontmatter' && value !== true) {
+      continue;
+    }
     attrs[key] = value;
   }
 
