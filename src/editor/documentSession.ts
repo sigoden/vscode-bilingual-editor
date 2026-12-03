@@ -44,6 +44,7 @@ import {
   buildPreparedRequest,
   collectUnits,
   findUnit,
+  isPassthroughSource,
   isTooLarge,
   sha256,
   unitSourceText,
@@ -887,18 +888,41 @@ export class DocumentSession implements vscode.Disposable {
     return this.findRowIdForCell(blockId) ?? blockId;
   }
 
+  /** Pushes language-independent text edits to both panes of every open view. */
+  private broadcastSharedText(blockIds: string[]): void {
+    if (blockIds.length === 0) {
+      return;
+    }
+    const blocks = blockIds
+      .map((id) => this.findBlock(id))
+      .filter((node): node is BlockNode => node !== undefined);
+    if (blocks.length === 0) {
+      return;
+    }
+    const langs = [this.model.meta.primaryLang, this.model.meta.secondaryLang];
+    for (const view of this.views.values()) {
+      this.post(view.webview, this.blockUpdate(blocks, langs, 'mirror'));
+    }
+  }
+
   private applyEdits(webview: vscode.Webview, ops: EditOp[], docRevision: number, lang: LangCode): void {
     if (this.readOnly || this.invalid) {
       this.sendInit(webview);
       return;
     }
-    const hasStructural = ops.some((op) => op.kind !== 'content');
+    const isSharedText = (op: EditOp): boolean => op.kind === 'codeBlockText';
+    const hasStructural = ops.some((op) => op.kind !== 'content' && !isSharedText(op));
     if (hasStructural && docRevision !== this.docRevision) {
       this.sendStateTo(webview, 'conflict');
       return;
     }
     for (const op of ops) {
-      if (op.kind === 'content' && op.lang !== this.model.meta.primaryLang && op.lang !== this.model.meta.secondaryLang) {
+      if (
+        (op.kind === 'content' || isSharedText(op)) &&
+        'lang' in op &&
+        op.lang !== this.model.meta.primaryLang &&
+        op.lang !== this.model.meta.secondaryLang
+      ) {
         this.toast(webview, 'error', 'Edit targets a language that is not configured for this document.');
         this.sendInit(webview);
         return;
@@ -921,7 +945,9 @@ export class DocumentSession implements vscode.Disposable {
       const rejectedIds = [...new Set(result.rejected.map((entry) => ('blockId' in entry.op ? entry.op.blockId : '')))].filter(Boolean);
       const ack: AckMessage = { type: 'ack', docRevision: this.docRevision, rejected: rejectedIds };
       this.post(webview, ack);
-      const structuralRejection = result.rejected.some((entry) => entry.op.kind !== 'content');
+      const structuralRejection = result.rejected.some(
+        (entry) => entry.op.kind !== 'content' && entry.op.kind !== 'codeBlockText',
+      );
       if (structuralRejection) {
         this.sendStateTo(webview, 'conflict');
       } else {
@@ -950,7 +976,9 @@ export class DocumentSession implements vscode.Disposable {
     const rejectedLangs = [
       ...new Set(
         result.rejected
-          .map((entry) => (entry.op.kind === 'content' ? entry.op.lang : undefined))
+          .map((entry) =>
+            entry.op.kind === 'content' || entry.op.kind === 'codeBlockText' ? entry.op.lang : undefined,
+          )
           .filter((value): value is LangCode => value !== undefined),
       ),
     ];
@@ -978,6 +1006,13 @@ export class DocumentSession implements vscode.Disposable {
       }
     }
 
+    // Shared text (e.g. code blocks) is language-independent. Send it with
+    // both languages to every view so the sibling pane in the same webview
+    // applies it; a source-language-only patch would be ignored there.
+    if (!result.structural) {
+      this.broadcastSharedText(result.sharedTextBlocks);
+    }
+
     if (rejectedIds.length > 0 && !result.structural) {
       const correctionBlocks = rejectedIds
         .map((id) => this.findBlock(id))
@@ -997,7 +1032,15 @@ export class DocumentSession implements vscode.Disposable {
     this.broadcastStatuses();
 
     if (this.settings.translation.autoTranslate) {
+      // Every cell of an edited table row maps to the same translation unit;
+      // scheduling it once avoids duplicate queue tasks and passthrough writes.
+      const scheduled = new Set<string>();
       for (const change of result.contentChanges) {
+        const key = `${this.unitIdForBlock(change.blockId)}|${change.lang}`;
+        if (scheduled.has(key)) {
+          continue;
+        }
+        scheduled.add(key);
         this.enqueueForContentChange(change);
       }
       if (result.structural) {
@@ -1021,7 +1064,7 @@ export class DocumentSession implements vscode.Disposable {
       }
     };
     for (const op of ops) {
-      if (op.kind === 'content') {
+      if (op.kind === 'content' || op.kind === 'codeBlockText') {
         continue;
       }
       consider('blockId' in op ? op.blockId : undefined);
@@ -1083,6 +1126,61 @@ export class DocumentSession implements vscode.Disposable {
     });
   }
 
+  /**
+   * Text that needs no translation (e.g. punctuation-only units) is mirrored
+   * locally without a provider so it stays in sync like a code block. Manual
+   * targets are still left alone unless the request is forced.
+   * Returns true when the unit was handled without a queue task.
+   */
+  private mirrorPassthroughUnit(
+    unitId: string,
+    sourceLang: LangCode,
+    targetLang: LangCode,
+    source: string,
+    force: boolean,
+  ): boolean {
+    if (!isPassthroughSource(source)) {
+      return false;
+    }
+    if (!force && !this.unitHasWritableCell(unitId, targetLang)) {
+      logInfo(`Passthrough skipped for ${unitId}: ${targetLang} holds manual content.`);
+      return true;
+    }
+    const prepared = buildPreparedRequest(
+      this.model,
+      unitId,
+      sourceLang,
+      targetLang,
+      this.settings.translation.contextBlocks,
+      undefined,
+      this.documentName,
+      force,
+    );
+    if (!prepared) {
+      return false;
+    }
+    const validation = sourceAsValidatedOutput(this.model, prepared);
+    if (!validation.ok || !validation.value) {
+      logInfo(`Passthrough skipped for ${unitId}: ${validation.reason ?? 'invalid source'}`);
+      return true;
+    }
+    const applied = applyValidatedTranslation(this.model, prepared, validation.value);
+    this.model = applied.model;
+    this.model.meta.updatedAt = new Date().toISOString();
+    this.docRevision += 1;
+    this.persistence.schedule();
+    const key = this.runtimeKey(unitId, targetLang);
+    this.runtime.delete(key);
+    this.rebuildStatuses();
+    const update = this.blockUpdate(applied.changedBlocks, [targetLang], 'mirror');
+    for (const view of this.views.values()) {
+      this.post(view.webview, update);
+    }
+    this.broadcastStatuses();
+    logInfo(`Mirrored passthrough unit ${unitId} ${sourceLang}->${targetLang}.`);
+    return true;
+  }
+
   private enqueueTranslation(
     unitId: string,
     sourceLang: LangCode,
@@ -1090,14 +1188,6 @@ export class DocumentSession implements vscode.Disposable {
     correction?: string,
     fresh = false,
   ): void {
-    if (!this.translator || !this.queue) {
-      if (!this.warnedNotConfigured && !this.readOnly && !this.invalid) {
-        this.warnedNotConfigured = true;
-        logInfo(`Translation skipped for ${unitId}: provider is not configured.`);
-        this.toastToAll('warning', 'Translation is not configured. Open Settings to choose a provider.');
-      }
-      return;
-    }
     if (this.readOnly || this.invalid) {
       return;
     }
@@ -1106,12 +1196,23 @@ export class DocumentSession implements vscode.Disposable {
       return;
     }
     const targetLang = otherLang(this.model, sourceLang);
-    if (!force && !this.unitHasWritableCell(unitId, targetLang)) {
-      logInfo(`Automatic translation skipped for ${unitId}: ${targetLang} holds manual content.`);
-      return;
-    }
     const source = unitSourceText(this.model, unit, sourceLang);
     if (!source || source.trim().length === 0) {
+      return;
+    }
+    if (this.mirrorPassthroughUnit(unitId, sourceLang, targetLang, source, force)) {
+      return;
+    }
+    if (!this.translator || !this.queue) {
+      if (!this.warnedNotConfigured && !this.readOnly && !this.invalid) {
+        this.warnedNotConfigured = true;
+        logInfo(`Translation skipped for ${unitId}: provider is not configured.`);
+        this.toastToAll('warning', 'Translation is not configured. Open Settings to choose a provider.');
+      }
+      return;
+    }
+    if (!force && !this.unitHasWritableCell(unitId, targetLang)) {
+      logInfo(`Automatic translation skipped for ${unitId}: ${targetLang} holds manual content.`);
       return;
     }
     if (isTooLarge(source)) {

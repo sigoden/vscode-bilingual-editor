@@ -107,6 +107,7 @@ export function diffLogical(
 
   const attrsOps: EditOp[] = [];
   const retypeOps: EditOp[] = [];
+  const sharedTextOps: EditOp[] = [];
   const additionalStructural: EditOp[] = [];
   for (const entry of nextFlat) {
     const previousEntry = prevById.get(entry.node.id);
@@ -137,6 +138,22 @@ export function diffLogical(
     }
     if (!attrsEqual(previousEntry.node.attrs, entry.node.attrs)) {
       attrsOps.push({ kind: 'attrs', blockId: entry.node.id, patch: entry.node.attrs });
+    }
+    // Code block text is shared by both panes and is not a translation unit.
+    // Emit a dedicated op so the host can update the model and broadcast it to
+    // both panes; a plain text edit would otherwise produce no op at all.
+    if (
+      entry.node.type === 'codeBlock' &&
+      previousEntry.node.type === 'codeBlock' &&
+      (previousEntry.node.text ?? '') !== (entry.node.text ?? '')
+    ) {
+      sharedTextOps.push({
+        kind: 'codeBlockText',
+        blockId: entry.node.id,
+        lang,
+        baseText: previousEntry.node.text ?? '',
+        text: entry.node.text ?? '',
+      });
     }
   }
 
@@ -200,6 +217,7 @@ export function diffLogical(
   ops.push(...additionalStructural);
   ops.push(...retypeOps);
   ops.push(...attrsOps);
+  ops.push(...sharedTextOps);
   ops.push(...contentOps);
 
   return { ops, revisionUpdates };

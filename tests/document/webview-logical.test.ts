@@ -199,6 +199,28 @@ describe('webview diff', () => {
     expect(content[0]).toMatchObject({ blockId: 'b_new', baseRevision: 0 });
   });
 
+  it('emits a codeBlockText op when only the code text changes', () => {
+    const prev = blocksToLogical(
+      [{ id: 'b_code', type: 'codeBlock', attrs: { language: 'ts' }, text: 'const a = 1;' }],
+      'en',
+    );
+    const next = blocksToLogical(
+      [{ id: 'b_code', type: 'codeBlock', attrs: { language: 'ts' }, text: 'const a = 2;' }],
+      'en',
+    );
+    const diff = diffLogical(prev, next, new Map(), 'en');
+    expect(diff.ops).toEqual([
+      {
+        kind: 'codeBlockText',
+        blockId: 'b_code',
+        lang: 'en',
+        baseText: 'const a = 1;',
+        text: 'const a = 2;',
+      },
+    ]);
+    expect(diff.revisionUpdates.size).toBe(0);
+  });
+
   it('creates content ops for every cell of an inserted table', () => {
     const prev = blocksToLogical([paragraph('b_one', { en: slot('A') })], 'en');
     const next = [...prev, ...blocksToLogical(richDocument().blocks.filter((block) => block.id === 'b_table'), 'en')];

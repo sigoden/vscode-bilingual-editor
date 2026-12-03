@@ -3,8 +3,13 @@ import { applyEditBatch, canAutoTranslate } from '../../src/document/patch';
 import { deriveStatus } from '../../src/document/status';
 import type { LeafBlock } from '../../src/document/model';
 import { inlineToPlainText } from '../../src/document/model';
-import { applyValidatedTranslation, checkGuard, validateUnitOutput } from '../../src/translation/guard';
-import { buildPreparedRequest } from '../../src/translation/units';
+import {
+  applyValidatedTranslation,
+  checkGuard,
+  sourceAsValidatedOutput,
+  validateUnitOutput,
+} from '../../src/translation/guard';
+import { buildPreparedRequest, isPassthroughSource } from '../../src/translation/units';
 import { blocksToLogical, revisionMapFromBlocks, type LogicalNode } from '../../webview/src/editor/logical';
 import { diffLogical } from '../../webview/src/editor/diff';
 import { documentWith, paragraph, slot } from '../factories';
@@ -67,6 +72,40 @@ describe('webview edit to host flow', () => {
     expect(result.model.blocks.map((block) => block.id)).toEqual(['b_b', 'b_a']);
     expect((result.model.blocks[0] as LeafBlock).langs.en?.revision).toBe(3);
     expect((result.model.blocks[1] as LeafBlock).langs.en?.revision).toBe(2);
+  });
+
+  it('syncs a code block text edit to both pane projections', () => {
+    const doc = documentWith([
+      { id: 'b_code', type: 'codeBlock', attrs: { language: 'ts' }, text: 'const a = 1;' },
+    ]);
+    const previous = blocksToLogical(doc.blocks, 'en');
+    const next = clone(previous);
+    next[0]!.text = 'const a = 2;';
+    const diff = diffLogical(previous, next, new Map(), 'en');
+    const result = applyEditBatch(doc, diff.ops, { primaryLang: 'en', secondaryLang: 'zh-CN' });
+    expect(result.sharedTextBlocks).toEqual(['b_code']);
+    expect(result.contentChanges).toEqual([]);
+    expect(blocksToLogical(result.model.blocks, 'en')[0]?.text).toBe('const a = 2;');
+    expect(blocksToLogical(result.model.blocks, 'zh-CN')[0]?.text).toBe('const a = 2;');
+  });
+
+  it('mirrors punctuation-only text into the target without a provider', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('!!!') })]);
+    expect(isPassthroughSource('!!!')).toBe(true);
+    const prepared = buildPreparedRequest(doc, 'b_one', 'en', 'zh-CN', 0);
+    expect(prepared).not.toBeNull();
+    if (!prepared) {
+      return;
+    }
+    const validation = sourceAsValidatedOutput(doc, { ...prepared, passthrough: true });
+    expect(validation.ok).toBe(true);
+    if (!validation.value) {
+      return;
+    }
+    const applied = applyValidatedTranslation(doc, prepared, validation.value);
+    const leaf = applied.model.blocks[0] as LeafBlock;
+    expect(inlineToPlainText(leaf.langs['zh-CN']?.content ?? [])).toBe('!!!');
+    expect(leaf.langs['zh-CN']?.derivedFrom).toEqual({ lang: 'en', revision: 1 });
   });
 });
 

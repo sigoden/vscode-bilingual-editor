@@ -12,6 +12,13 @@ export type EditOp =
       baseRevision: number;
       content: InlineNode[];
     }
+  | {
+      kind: 'codeBlockText';
+      blockId: string;
+      lang: LangCode;
+      baseText: string;
+      text: string;
+    }
   | { kind: 'insert'; parentId: string | null; index: number; node: BlockNode }
   | { kind: 'remove'; blockId: string }
   | { kind: 'move'; blockId: string; parentId: string | null; index: number }
@@ -50,6 +57,8 @@ export interface ApplyResult {
   rejected: RejectedOp[];
   changedBlocks: string[];
   contentChanges: ContentChange[];
+  /** Blocks whose language-independent shared text changed (e.g. code blocks). */
+  sharedTextBlocks: string[];
 }
 
 function findNode(root: BilingualDocument, id: string): BlockNode | undefined {
@@ -293,9 +302,36 @@ function applyContent(
 }
 
 /**
+ * Code block text is shared by both panes and has no per-language revision.
+ * It is guarded by the text the webview based its edit on instead.
+ */
+function applyCodeBlockText(
+  root: BilingualDocument,
+  op: Extract<EditOp, { kind: 'codeBlockText' }>,
+  result: ApplyResult,
+): boolean {
+  const node = findNode(root, op.blockId);
+  if (!node || node.type !== 'codeBlock') {
+    result.rejected.push({ op, reason: 'not-code-block' });
+    return false;
+  }
+  if (node.text !== op.baseText) {
+    result.rejected.push({ op, reason: 'code-text-conflict' });
+    return false;
+  }
+  if (node.text === op.text) {
+    return true;
+  }
+  node.text = op.text;
+  result.changedBlocks.push(op.blockId);
+  result.sharedTextBlocks.push(op.blockId);
+  return true;
+}
+
+/**
  * Applies a batch of operations from one webview. Structural operations are
- * validated and applied first, then content operations use per-block
- * optimistic revision checks.
+ * validated and applied first, then shared text and content operations use
+ * optimistic checks.
  */
 export function applyEditBatch(
   model: BilingualDocument,
@@ -310,15 +346,27 @@ export function applyEditBatch(
     rejected: [],
     changedBlocks: [],
     contentChanges: [],
+    sharedTextBlocks: [],
   };
 
-  const structuralOps = ops.filter((op) => op.kind !== 'content');
+  const structuralOps = ops.filter(
+    (op) => op.kind !== 'content' && op.kind !== 'codeBlockText',
+  );
+  const sharedTextOps = ops.filter(
+    (op): op is Extract<EditOp, { kind: 'codeBlockText' }> => op.kind === 'codeBlockText',
+  );
   const contentOps = ops.filter((op): op is Extract<EditOp, { kind: 'content' }> => op.kind === 'content');
 
   for (const op of structuralOps) {
     if (applyStructural(root, op, result)) {
       result.accepted += 1;
       result.structural = true;
+    }
+  }
+
+  for (const op of sharedTextOps) {
+    if (applyCodeBlockText(root, op, result)) {
+      result.accepted += 1;
     }
   }
 

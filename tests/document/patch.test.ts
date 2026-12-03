@@ -80,6 +80,65 @@ describe('applyEditBatch content', () => {
   });
 });
 
+describe('applyEditBatch shared code block text', () => {
+  const codeDoc = () =>
+    documentWith([{ id: 'b_code', type: 'codeBlock', attrs: { language: 'ts' }, text: 'const a = 1;' }]);
+
+  it('updates the shared text without creating translation work', () => {
+    const result = applyEditBatch(
+      codeDoc(),
+      [
+        {
+          kind: 'codeBlockText',
+          blockId: 'b_code',
+          lang: 'en',
+          baseText: 'const a = 1;',
+          text: 'const a = 2;',
+        },
+      ],
+      context,
+    );
+    expect(result.accepted).toBe(1);
+    expect(result.structural).toBe(false);
+    expect(result.contentChanges).toEqual([]);
+    expect(result.sharedTextBlocks).toEqual(['b_code']);
+    const block = result.model.blocks[0];
+    expect(block?.type === 'codeBlock' ? block.text : undefined).toBe('const a = 2;');
+    expect(block?.type === 'codeBlock' ? block.attrs.language : undefined).toBe('ts');
+  });
+
+  it('rejects an edit based on stale code text', () => {
+    const result = applyEditBatch(
+      codeDoc(),
+      [
+        {
+          kind: 'codeBlockText',
+          blockId: 'b_code',
+          lang: 'en',
+          baseText: 'old text',
+          text: 'const a = 2;',
+        },
+      ],
+      context,
+    );
+    expect(result.accepted).toBe(0);
+    expect(result.rejected[0]?.reason).toBe('code-text-conflict');
+    const block = result.model.blocks[0];
+    expect(block?.type === 'codeBlock' ? block.text : undefined).toBe('const a = 1;');
+  });
+
+  it('rejects an edit that does not target a code block', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    const result = applyEditBatch(
+      doc,
+      [{ kind: 'codeBlockText', blockId: 'b_one', lang: 'en', baseText: '', text: 'x' }],
+      context,
+    );
+    expect(result.accepted).toBe(0);
+    expect(result.rejected[0]?.reason).toBe('not-code-block');
+  });
+});
+
 describe('applyEditBatch structure', () => {
   it('inserts, moves and removes nested blocks', () => {
     const doc = documentWith([paragraph('b_a', { en: slot('A') }), paragraph('b_b', { en: slot('B') })]);
