@@ -9,9 +9,9 @@ import type {
 } from '../document/model';
 import { isLeafBlock, otherLang } from '../document/model';
 import { findBlock } from '../document/ids';
-import { isSlotEmpty, slotsForUnit } from '../document/units';
+import { isSlotEmpty, slotsForUnit, unitHasWritableCell } from '../document/units';
 import { commentSyntaxFor, hasTranslatableComments } from '../document/code/comments';
-import { applyEditBatch, canAutoTranslate, type ApplyResult, type ContentChange, type EditOp } from '../document/patch';
+import { applyEditBatch, type ApplyResult, type ContentChange, type EditOp } from '../document/patch';
 import {
   createStarterDocument,
   InvalidDocumentError,
@@ -76,6 +76,7 @@ import { blockUpdateMessage, initMessage, stateMessageFrom } from './messages';
 import { restoreSnapshot, revisionAfterBatch } from './sessionState';
 import { adaptEol } from './persistenceText';
 import { logError, logInfo } from '../utils/log';
+import { forceForRetranslate, forceOnEdit } from './translationPolicy';
 
 interface ViewInfo {
   id: number;
@@ -673,15 +674,17 @@ export class DocumentSession implements vscode.Disposable {
           void this.redo().catch((error) => logError('Redo failed.', error));
         }
         return;
-      case 'retranslate':
+      case 'retranslate': {
+        const force = forceForRetranslate(message);
         if (message.all) {
-          this.retranslateAll();
+          this.retranslateAll(force);
         } else if (message.unitIds) {
           for (const unitId of message.unitIds) {
-            this.retranslateUnit(unitId, message.sourceLang, true, message.fresh);
+            this.retranslateUnit(unitId, message.sourceLang, force, message.fresh);
           }
         }
         return;
+      }
       case 'setLanguages':
         void this.setLanguages(message.primaryLang, message.secondaryLang);
         return;
@@ -1080,30 +1083,11 @@ export class DocumentSession implements vscode.Disposable {
     this.translation.latestTask.set(editedKey, -1);
     this.translation.invalidRetries.delete(editedKey);
     this.translation.invalidRetries.delete(this.runtimeKey(unitId, otherLang(this.model, change.lang)));
-    this.enqueueTranslation(unitId, change.lang, false);
-  }
-
-  /** A unit is enqueueable when at least one of its cells can accept AI text. */
-  private unitHasWritableCell(unitId: string, targetLang: LangCode, units?: TranslationUnit[]): boolean {
-    const unit = findUnit(this.model, unitId, units);
-    if (!unit) {
-      return false;
-    }
-    return unit.blockIds.some((blockId) => {
-      const node = this.findBlock(blockId);
-      if (!node) {
-        return false;
-      }
-      if (node.type === 'image') {
-        const target = node.alt[targetLang];
-        return !target || target.text.trim().length === 0 || target.derivedFrom !== null;
-      }
-      if (node.type === 'codeBlock') {
-        const target = node.langs[targetLang];
-        return !target || target.text.trim().length === 0 || target.derivedFrom !== null;
-      }
-      return isLeafBlock(node) && canAutoTranslate(node, targetLang);
-    });
+    // Editing the primary (source) side explicitly unlocks the opposite side,
+    // so an AI result may overwrite even a manually edited target. Secondary
+    // edits stay non-forcing and keep manual source content protected.
+    const force = forceOnEdit(change.lang, this.model.meta.primaryLang);
+    this.enqueueTranslation(unitId, change.lang, force);
   }
 
   /**
@@ -1127,7 +1111,7 @@ export class DocumentSession implements vscode.Disposable {
     if (!isPassthroughSource(source) && !commentFreeCode) {
       return false;
     }
-    if (!force && !this.unitHasWritableCell(unitId, targetLang)) {
+    if (!force && !unitHasWritableCell(this.model.blocks, unitId, targetLang)) {
       logInfo(`Passthrough skipped for ${unitId}: ${targetLang} holds manual content.`);
       return true;
     }
@@ -1196,7 +1180,7 @@ export class DocumentSession implements vscode.Disposable {
       }
       return;
     }
-    if (!force && !this.unitHasWritableCell(unitId, targetLang)) {
+    if (!force && !unitHasWritableCell(this.model.blocks, unitId, targetLang)) {
       logInfo(`Automatic translation skipped for ${unitId}: ${targetLang} holds manual content.`);
       return;
     }
@@ -1348,7 +1332,7 @@ export class DocumentSession implements vscode.Disposable {
     this.enqueueUnit(unitId, lang, force, undefined, fresh);
   }
 
-  private retranslateAll(): void {
+  private retranslateAll(force: boolean): void {
     if (this.readOnly || this.invalid) {
       return;
     }
@@ -1358,9 +1342,9 @@ export class DocumentSession implements vscode.Disposable {
       const primarySource = unitSourceText(this.model, unit, primary);
       const secondarySource = unitSourceText(this.model, unit, secondary);
       if (primarySource && primarySource.trim()) {
-        this.enqueueTranslation(unit.id, primary, true);
+        this.enqueueTranslation(unit.id, primary, force);
       } else if (secondarySource && secondarySource.trim()) {
-        this.enqueueTranslation(unit.id, secondary, true);
+        this.enqueueTranslation(unit.id, secondary, force);
       }
     }
   }
@@ -1425,14 +1409,14 @@ export class DocumentSession implements vscode.Disposable {
       if (primarySource && primarySource.trim()) {
         if (
           this.unitNeedsTranslation(unit.id, primary, secondary, units) &&
-          this.unitHasWritableCell(unit.id, secondary, units)
+          unitHasWritableCell(this.model.blocks, unit.id, secondary)
         ) {
           this.enqueueTranslation(unit.id, primary, false);
         }
       } else if (secondarySource && secondarySource.trim()) {
         if (
           this.unitNeedsTranslation(unit.id, secondary, primary, units) &&
-          this.unitHasWritableCell(unit.id, primary, units)
+          unitHasWritableCell(this.model.blocks, unit.id, primary)
         ) {
           this.enqueueTranslation(unit.id, secondary, false);
         }

@@ -6,6 +6,8 @@ import type {
   TextSlot,
 } from './model';
 import { isLeafBlock } from './model';
+import { findBlock } from './ids';
+import { canAutoTranslate } from './patch';
 
 export type UnitKind = 'leaf' | 'table-row' | 'image-alt' | 'code-block';
 
@@ -111,6 +113,38 @@ export function isSlotEmpty(slot: Slot | undefined): boolean {
     slot.content.length === 0 ||
     slot.content.every((node) => node.type === 'text' && node.text.trim().length === 0)
   );
+}
+
+/**
+ * Whether any cell of a translation unit can accept AI text from a
+ * non-forced request. Empty and derived slots are writable; manual or
+ * imported ones are not. Shared by the host scheduler and the webview's
+ * document-wide retranslate confirmation.
+ */
+export function unitHasWritableCell(
+  blocks: BlockNode[],
+  unitId: string,
+  targetLang: LangCode,
+): boolean {
+  const unit = collectUnitDescriptors(blocks).find((entry) => entry.id === unitId);
+  if (!unit) {
+    return false;
+  }
+  return unit.blockIds.some((blockId) => {
+    const node = findBlock(blocks, blockId);
+    if (!node) {
+      return false;
+    }
+    if (node.type === 'image') {
+      const target = node.alt[targetLang];
+      return !target || target.text.trim().length === 0 || target.derivedFrom !== null;
+    }
+    if (node.type === 'codeBlock') {
+      const target = node.langs[targetLang];
+      return !target || target.text.trim().length === 0 || target.derivedFrom !== null;
+    }
+    return isLeafBlock(node) && canAutoTranslate(node, targetLang);
+  });
 }
 
 export function slotNeedsTranslation(

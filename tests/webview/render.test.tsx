@@ -735,6 +735,64 @@ describe('webview React app', () => {
     }
   });
 
+  it('excludes manual translations from the document retranslate confirmation', async () => {
+    const { App } = await import('../../webview/src/App');
+    const base = initMessage();
+    const message: InitMessage = {
+      ...base,
+      document: documentWith([
+        paragraph('b_manual', {
+          en: slot('Hello'),
+          'zh-CN': slot('你好', { origin: 'user' }),
+        }),
+        paragraph('b_derived', {
+          en: slot('World'),
+          'zh-CN': slot('世界', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),
+        }),
+        paragraph('b_empty', { en: slot('Third') }),
+      ]),
+      statuses: {},
+    };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: message }));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+      const retranslateButton = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.toolbar-actions button'),
+      ).find((button) => button.textContent === 'Retranslate');
+      expect(retranslateButton).not.toBeUndefined();
+
+      await act(async () => {
+        retranslateButton?.click();
+      });
+      const dialogText = container.querySelector('[role="dialog"] p')?.textContent;
+      expect(dialogText).toContain('2 of 3 translation units can be regenerated');
+      expect(dialogText).toContain('Manually edited translations are skipped');
+      expect(posted).not.toContainEqual({ type: 'retranslate', all: true });
+
+      const confirmButton = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.modal-actions button'),
+      ).find((button) => button.textContent === 'Retranslate');
+      await act(async () => {
+        confirmButton?.click();
+      });
+      expect(posted).toContainEqual({ type: 'retranslate', all: true });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
   it('labels block popover actions by translation direction', async () => {
     const { BlockBadge } = await import('../../webview/src/components/BlockBadge');
     const doc = documentWith([

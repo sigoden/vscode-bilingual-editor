@@ -161,6 +161,11 @@ export interface CommandMessage {
   command: 'undo' | 'redo';
 }
 
+/**
+ * The host decides whether a request may overwrite a manual target:
+ * `all` is non-forcing (manual translations are preserved), while `unitIds`
+ * requests (block menu, write-back, badge) are explicit and forcing.
+ */
 export interface RetranslateMessage {
   type: 'retranslate';
   unitIds?: string[];

@@ -1,7 +1,14 @@
 import { useEffect } from 'react';
-import type { BlockStatus } from '../../src/document/model';
+import type { BilingualDocument, LangCode } from '../../src/document/model';
 import { findBlock } from '../../src/document/ids';
-import { collectUnitDescriptors, slotsForUnit, slotNeedsTranslation, unitIds } from '../../src/document/units';
+import {
+  collectUnitDescriptors,
+  isSlotEmpty,
+  slotsForUnit,
+  slotNeedsTranslation,
+  unitHasWritableCell,
+  unitIds,
+} from '../../src/document/units';
 import { onHostMessage, postMessage } from './bridge/messages';
 import { useDocumentStore } from './stores/documentStore';
 import { useUiStore } from './stores/uiStore';
@@ -28,6 +35,34 @@ function countNeedingLanguage(
         return !!slots && slotNeedsTranslation(slots[sourceLang], slots[lang], sourceLang);
       })
     ) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Counts the units that a document-wide retranslate will actually enqueue:
+ * a source with text and a target that is empty, derived or otherwise writable.
+ * Manually edited targets are excluded because the host sends this request
+ * without force.
+ */
+function countRetranslatableUnits(doc: BilingualDocument): number {
+  const primary = doc.meta.primaryLang;
+  const secondary = doc.meta.secondaryLang;
+  let count = 0;
+  for (const unit of collectUnitDescriptors(doc.blocks)) {
+    const blocks = unit.blockIds
+      .map((id) => findBlock(doc.blocks, id))
+      .filter((node): node is NonNullable<typeof node> => node !== undefined);
+    const hasText = (lang: LangCode) =>
+      blocks.some((block) => {
+        const slots = slotsForUnit(block);
+        return !!slots && !isSlotEmpty(slots[lang]);
+      });
+    const sourceLang = hasText(primary) ? primary : secondary;
+    const targetLang = sourceLang === primary ? secondary : primary;
+    if (hasText(sourceLang) && unitHasWritableCell(doc.blocks, unit.id, targetLang)) {
       count += 1;
     }
   }
@@ -108,14 +143,11 @@ export function App() {
 
   const handleRetranslateAll = async () => {
     const ids = unitIds(doc.blocks);
-    const stale = ids.filter((id) => {
-      const status = statuses[id] as BlockStatus | undefined;
-      return status && status !== 'synced';
-    }).length;
-    if (stale > 0) {
+    const eligible = countRetranslatableUnits(doc);
+    if (eligible > 0) {
       const confirmed = await requestConfirm({
         title: 'Retranslate document?',
-        message: `${stale} of ${ids.length} translation units are not synced. Every unit will be sent to the configured provider again, which may incur API costs.`,
+        message: `${eligible} of ${ids.length} translation units can be regenerated. Every eligible unit will be sent to the configured provider again, which may incur API costs. Manually edited translations are skipped; use the block action to regenerate one explicitly.`,
         confirmLabel: 'Retranslate',
       });
       if (!confirmed) {
