@@ -14,6 +14,7 @@ import type {
   TableRow,
 } from 'mdast';
 import type { BlockNode, ContainerBlock, ImageBlock, LangCode, LeafBlock, RawBlock } from '../model';
+import { codeTextFor } from '../model';
 import { inlineToPhrasing, markdownStringifier } from '../inline/toMarkdown';
 
 function leafContent(leaf: LeafBlock, lang: LangCode): PhrasingContent[] {
@@ -89,7 +90,7 @@ function blockToFlowNode(node: BlockNode, lang: LangCode): RootContent[] {
         type: 'code',
         lang: node.attrs.language ?? null,
         meta: null,
-        value: node.text,
+        value: codeTextFor(node, lang),
       };
       return [code];
     }

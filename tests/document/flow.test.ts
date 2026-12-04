@@ -12,7 +12,7 @@ import {
 import { buildPreparedRequest, isPassthroughSource } from '../../src/translation/units';
 import { blocksToLogical, revisionMapFromBlocks, type LogicalNode } from '../../webview/src/editor/logical';
 import { diffLogical } from '../../webview/src/editor/diff';
-import { documentWith, paragraph, slot } from '../factories';
+import { documentWith, codeBlock, paragraph, slot, textSlot } from '../factories';
 
 function clone(nodes: LogicalNode[]): LogicalNode[] {
   return JSON.parse(JSON.stringify(nodes)) as LogicalNode[];
@@ -74,19 +74,27 @@ describe('webview edit to host flow', () => {
     expect((result.model.blocks[1] as LeafBlock).langs.en?.revision).toBe(2);
   });
 
-  it('syncs a code block text edit to both pane projections', () => {
+  it('updates only the edited language of a code block', () => {
     const doc = documentWith([
-      { id: 'b_code', type: 'codeBlock', attrs: { language: 'ts' }, text: 'const a = 1;' },
+      codeBlock(
+        'b_code',
+        {
+          en: textSlot('const a = 1;'),
+          'zh-CN': textSlot('const a = 1;', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),
+        },
+        { language: 'ts' },
+      ),
     ]);
     const previous = blocksToLogical(doc.blocks, 'en');
     const next = clone(previous);
     next[0]!.text = 'const a = 2;';
-    const diff = diffLogical(previous, next, new Map(), 'en');
+    const diff = diffLogical(previous, next, revisionMapFromBlocks(doc.blocks, 'en'), 'en');
     const result = applyEditBatch(doc, diff.ops, { primaryLang: 'en', secondaryLang: 'zh-CN' });
-    expect(result.sharedTextBlocks).toEqual(['b_code']);
-    expect(result.contentChanges).toEqual([]);
+    expect(result.contentChanges).toHaveLength(1);
+    expect(result.contentChanges[0]).toMatchObject({ lang: 'en', targetLang: 'zh-CN', revision: 2 });
     expect(blocksToLogical(result.model.blocks, 'en')[0]?.text).toBe('const a = 2;');
-    expect(blocksToLogical(result.model.blocks, 'zh-CN')[0]?.text).toBe('const a = 2;');
+    expect(blocksToLogical(result.model.blocks, 'zh-CN')[0]?.text).toBe('const a = 1;');
+    expect(diff.revisionUpdates.get('b_code')).toBe(2);
   });
 
   it('mirrors punctuation-only text into the target without a provider', () => {

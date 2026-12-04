@@ -51,6 +51,12 @@ function countNeedingLanguage(doc: BilingualDocument, lang: string): number {
         }
         continue;
       }
+      if (node.type === 'codeBlock') {
+        if (leafNeeds(node.langs[sourceLang]?.revision, node.langs[lang])) {
+          count += 1;
+        }
+        continue;
+      }
       if (node.type === 'heading' || node.type === 'paragraph') {
         if (leafNeeds(node.langs[sourceLang]?.revision, node.langs[lang])) {
           count += 1;
@@ -79,6 +85,10 @@ function unitIds(doc: BilingualDocument): string[] {
         continue;
       }
       if (node.type === 'image') {
+        ids.push(node.id);
+        continue;
+      }
+      if (node.type === 'codeBlock') {
         ids.push(node.id);
         continue;
       }

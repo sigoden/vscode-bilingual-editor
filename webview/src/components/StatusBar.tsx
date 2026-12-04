@@ -26,6 +26,12 @@ function unitIds(doc: BilingualDocument): string[] {
         }
         continue;
       }
+      if (node.type === 'codeBlock') {
+        if (Object.keys(node.langs).length > 0) {
+          ids.push(node.id);
+        }
+        continue;
+      }
       if (node.type === 'heading' || node.type === 'paragraph') {
         ids.push(node.id);
         continue;

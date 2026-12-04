@@ -45,6 +45,9 @@ function revisionOf(block: BlockNode | undefined, lang: string): number | undefi
   if (block.type === 'image') {
     return block.alt[lang]?.revision;
   }
+  if (block.type === 'codeBlock') {
+    return block.langs[lang]?.revision;
+  }
   return undefined;
 }
 

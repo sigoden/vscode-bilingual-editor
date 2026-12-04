@@ -1,4 +1,4 @@
-import type { BlockNode, BilingualDocument, LeafBlock } from './model';
+import type { BlockNode, BilingualDocument } from './model';
 import { walkBlocks } from './ids';
 import { isLeafBlock } from './model';
 
@@ -68,7 +68,11 @@ export function checkInvariants(doc: BilingualDocument): InvariantIssue[] {
     }
 
     if (isLeafBlock(node)) {
-      checkLeaf(node, issues);
+      checkLangSlots(node.id, node.langs, issues);
+    }
+
+    if (node.type === 'codeBlock') {
+      checkLangSlots(node.id, node.langs, issues);
     }
 
     if (node.type === 'table') {
@@ -82,28 +86,32 @@ export function checkInvariants(doc: BilingualDocument): InvariantIssue[] {
   return issues;
 }
 
-function checkLeaf(leaf: LeafBlock, issues: InvariantIssue[]): void {
-  for (const [lang, slot] of Object.entries(leaf.langs)) {
+function checkLangSlots(
+  blockId: string,
+  langs: Partial<Record<string, { revision: number; derivedFrom: { lang: string; revision: number } | null }>>,
+  issues: InvariantIssue[],
+): void {
+  for (const [lang, slot] of Object.entries(langs)) {
     if (!slot) {
       continue;
     }
     if (!/^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(lang)) {
-      issues.push({ code: 'invalid-lang', message: `Invalid language tag ${lang}.`, blockId: leaf.id });
+      issues.push({ code: 'invalid-lang', message: `Invalid language tag ${lang}.`, blockId });
     }
     if (!Number.isInteger(slot.revision) || slot.revision < 1) {
       issues.push({
         code: 'invalid-revision',
         message: `Slot ${lang} has invalid revision ${slot.revision}.`,
-        blockId: leaf.id,
+        blockId,
       });
     }
     if (slot.derivedFrom) {
-      const source = leaf.langs[slot.derivedFrom.lang];
+      const source = langs[slot.derivedFrom.lang];
       if (source && slot.derivedFrom.revision > source.revision) {
         issues.push({
           code: 'future-link',
           message: `Slot ${lang} links to a future revision of ${slot.derivedFrom.lang}.`,
-          blockId: leaf.id,
+          blockId,
         });
       }
     }

@@ -6,7 +6,7 @@ import {
   validateUnitOutput,
 } from '../../src/translation/guard';
 import { buildPreparedRequest, sha256 } from '../../src/translation/units';
-import { documentWith, paragraph, slot } from '../factories';
+import { documentWith, codeBlock, paragraph, slot, textSlot } from '../factories';
 import { inlineToPlainText } from '../../src/document/model';
 import type { BilingualDocument, LeafBlock } from '../../src/document/model';
 
@@ -435,5 +435,88 @@ describe('passthrough output', () => {
       type: 'image',
       alt: { 'zh-CN': { text: '```', origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } } },
     });
+  });
+});
+
+describe('code block translation', () => {
+  function codeDoc() {
+    return documentWith([
+      codeBlock(
+        'b_code',
+        { en: textSlot('// keep this comment\nconst value = 42;') },
+        { language: 'ts' },
+      ),
+    ]);
+  }
+
+  it('builds a code-block unit from the source slot', () => {
+    const doc = codeDoc();
+    const prepared = preparedFor(doc, 'b_code');
+    expect(prepared.unit.kind).toBe('code-block');
+    expect(prepared.request.source).toBe('// keep this comment\nconst value = 42;');
+    expect(prepared.sourceRevisions).toEqual([1]);
+  });
+
+  it('accepts a translation that only changes comments', () => {
+    const doc = codeDoc();
+    const prepared = preparedFor(doc, 'b_code');
+    const validation = validateUnitOutput(doc, prepared, '// 保留这条注释\nconst value = 42;');
+    expect(validation.ok).toBe(true);
+    expect(validation.value).toEqual({
+      kind: 'text',
+      text: '// 保留这条注释\nconst value = 42;',
+    });
+  });
+
+  it('rejects a translation that changes code', () => {
+    const doc = codeDoc();
+    const prepared = preparedFor(doc, 'b_code');
+    expect(
+      validateUnitOutput(doc, prepared, '// 保留这条注释\nconst value = 43;').reason,
+    ).toBe('code-skeleton-mismatch');
+  });
+
+  it('strips a wrapping fence but keeps the body indentation', () => {
+    const doc = documentWith([
+      codeBlock('b_code', { en: textSlot('    // note\n    run();') }, { language: 'ts' }),
+    ]);
+    const prepared = preparedFor(doc, 'b_code');
+    const validation = validateUnitOutput(doc, prepared, '```ts\n    // 注释\n    run();\n```');
+    expect(validation.ok).toBe(true);
+    expect(validation.value).toMatchObject({ text: '    // 注释\n    run();' });
+  });
+
+  it('writes the target slot and links the source revision', () => {
+    const doc = codeDoc();
+    const prepared = preparedFor(doc, 'b_code');
+    const validation = validateUnitOutput(doc, prepared, '// 保留这条注释\nconst value = 42;');
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    expect(applied.changedBlocks.map((block) => block.id)).toEqual(['b_code']);
+    const block = applied.model.blocks[0];
+    expect(block?.type === 'codeBlock' ? block.langs['zh-CN'] : undefined).toMatchObject({
+      text: '// 保留这条注释\nconst value = 42;',
+      revision: 1,
+      origin: 'ai',
+      derivedFrom: { lang: 'en', revision: 1 },
+    });
+  });
+
+  it('leaves a manual target alone unless forced', () => {
+    const doc = documentWith([
+      codeBlock(
+        'b_code',
+        {
+          en: textSlot('// note\nrun();'),
+          'zh-CN': textSlot('// 手动\nrun();', { origin: 'user' }),
+        },
+        { language: 'ts' },
+      ),
+    ]);
+    const prepared = preparedFor(doc, 'b_code');
+    const validation = validateUnitOutput(doc, prepared, '// 自动\nrun();');
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    expect(applied.changedBlocks).toEqual([]);
+    const forced = applyValidatedTranslation(doc, preparedFor(doc, 'b_code', true), validation.value!);
+    expect(forced.changedBlocks.map((block) => block.id)).toEqual(['b_code']);
   });
 });

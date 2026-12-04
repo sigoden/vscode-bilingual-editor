@@ -9,7 +9,8 @@ import {
 } from '../../src/translation/units';
 import { inlineToPlainText } from '../../src/document/model';
 import { buildMessages, SYSTEM_PROMPT } from '../../src/translation/prompt';
-import { documentWith, paragraph, slot } from '../factories';
+import { validateUnitOutput } from '../../src/translation/guard';
+import { documentWith, codeBlock, paragraph, slot, textSlot } from '../factories';
 import type { BilingualDocument } from '../../src/document/model';
 import type { TranslationRequest } from '../../src/translation/translator';
 
@@ -54,6 +55,27 @@ function tableDoc(): BilingualDocument {
 }
 
 describe('mock translator', () => {
+  it('translates only code comments and passes the skeleton check', async () => {
+    const doc = documentWith([
+      codeBlock(
+        'b_code',
+        { en: textSlot('// note\nconst value = 42;') },
+        { language: 'ts' },
+      ),
+    ]);
+    const prepared = buildPreparedRequest(doc, 'b_code', 'en', 'zh-CN', 0);
+    expect(prepared).not.toBeNull();
+    if (!prepared) {
+      return;
+    }
+    expect(prepared.unit.kind).toBe('code-block');
+    const translator = new MockTranslator();
+    const result = await translator.translate(prepared.request, new AbortController().signal);
+    expect(result.target).toContain('«note»');
+    expect(result.target).toContain('const value = 42;');
+    expect(validateUnitOutput(doc, prepared, result.target).ok).toBe(true);
+  });
+
   it('is deterministic and preserves inline structure', async () => {
     const translator = new MockTranslator();
     const result = await translator.translate(

@@ -11,7 +11,7 @@ import {
   validateDocumentText,
 } from '../../src/document/migration';
 import { serializeDocument } from '../../src/document/serialize';
-import { documentWith, heading, paragraph, slot, text } from '../factories';
+import { documentWith, codeBlock, heading, paragraph, slot, text, textSlot } from '../factories';
 
 describe('ids', () => {
   it('creates 12 character base64url ids and they are unique', () => {
@@ -139,18 +139,31 @@ describe('write validation', () => {
   });
 
   it('accepts code blocks without a language and keeps the attrs key', () => {
-    const doc = documentWith([{ id: 'b_code', type: 'codeBlock', attrs: {}, text: 'const a = 1;' }]);
+    const doc = documentWith([codeBlock('b_code', { en: textSlot('const a = 1;') })]);
     const serialized = serializeDocument(doc);
     expect(serialized).toContain('"attrs": {}');
+    expect(serialized).toContain('"langs"');
     expect(validateDocumentText(serialized)).toEqual({ ok: true });
 
     const parsed = parseText(serialized);
-    expect(parsed.blocks[0]).toMatchObject({ type: 'codeBlock', attrs: {}, text: 'const a = 1;' });
+    expect(parsed.blocks[0]).toMatchObject({
+      type: 'codeBlock',
+      attrs: {},
+      langs: { en: { text: 'const a = 1;' } },
+    });
 
     const legacy = JSON.parse(serialized) as { blocks: Array<Record<string, unknown>> };
     delete legacy.blocks[0]!.attrs;
     const migrated = parseText(JSON.stringify(legacy));
     expect(migrated.blocks[0]).toMatchObject({ type: 'codeBlock', attrs: {} });
+  });
+
+  it('rejects the legacy code block text field', () => {
+    const doc = documentWith([codeBlock('b_code', { en: textSlot('const a = 1;') })]);
+    const legacy = JSON.parse(serializeDocument(doc)) as { blocks: Array<Record<string, unknown>> };
+    delete legacy.blocks[0]!.langs;
+    legacy.blocks[0]!.text = 'const a = 1;';
+    expect(validateDocumentText(JSON.stringify(legacy)).ok).toBe(false);
   });
 
   it('rejects schema and invariant violations without repairing them', () => {

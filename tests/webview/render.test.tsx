@@ -121,7 +121,9 @@ function initMessage(): InitMessage {
           id: 'b_code',
           type: 'codeBlock',
           attrs: { language: 'ts' },
-          text: 'const value = 42;',
+          langs: {
+            en: { text: 'const value = 42;', revision: 1, origin: 'import', derivedFrom: null },
+          },
         },
         {
           id: 'b_image',

@@ -71,7 +71,7 @@ export const ContainerBlockSchema: z.ZodType<any> = z.lazy(() =>
 export const CodeBlockSchema = BaseSchema.extend({
   type: z.literal('codeBlock'),
   attrs: z.object({ language: z.string().optional() }).catchall(z.unknown()),
-  text: z.string(),
+  langs: z.record(TextSlotSchema),
 });
 
 export const HorizontalRuleBlockSchema = BaseSchema.extend({

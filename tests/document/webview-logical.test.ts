@@ -8,7 +8,7 @@ import {
   revisionMapFromBlocks,
 } from '../../webview/src/editor/logical';
 import { diffLogical } from '../../webview/src/editor/diff';
-import { documentWith, paragraph, slot } from '../factories';
+import { documentWith, codeBlock, paragraph, slot, textSlot } from '../factories';
 import type { BilingualDocument } from '../../src/document/model';
 import { inlineToMarkdown } from '../../src/document/inline/toMarkdown';
 import { fromMarkdownInline } from '../../src/document/inline/fromMarkdown';
@@ -38,12 +38,7 @@ function richDocument(): BilingualDocument {
       type: 'blockquote',
       children: [paragraph('b_quote_para', { en: slot('Quote') })],
     },
-    {
-      id: 'b_code',
-      type: 'codeBlock',
-      attrs: { language: 'ts' },
-      text: 'const a = 1;',
-    },
+    codeBlock('b_code', { en: textSlot('const a = 1;') }, { language: 'ts' }),
     {
       id: 'b_table',
       type: 'table',
@@ -201,24 +196,36 @@ describe('webview diff', () => {
 
   it('emits a codeBlockText op when only the code text changes', () => {
     const prev = blocksToLogical(
-      [{ id: 'b_code', type: 'codeBlock', attrs: { language: 'ts' }, text: 'const a = 1;' }],
+      [codeBlock('b_code', { en: textSlot('const a = 1;') }, { language: 'ts' })],
       'en',
     );
     const next = blocksToLogical(
-      [{ id: 'b_code', type: 'codeBlock', attrs: { language: 'ts' }, text: 'const a = 2;' }],
+      [codeBlock('b_code', { en: textSlot('const a = 2;') }, { language: 'ts' })],
       'en',
     );
-    const diff = diffLogical(prev, next, new Map(), 'en');
+    const diff = diffLogical(prev, next, new Map([['b_code', 1]]), 'en');
     expect(diff.ops).toEqual([
       {
         kind: 'codeBlockText',
         blockId: 'b_code',
         lang: 'en',
-        baseText: 'const a = 1;',
+        baseRevision: 1,
         text: 'const a = 2;',
       },
     ]);
-    expect(diff.revisionUpdates.size).toBe(0);
+    expect(diff.revisionUpdates.get('b_code')).toBe(2);
+  });
+
+  it('starts content from revision 0 when a code block becomes a paragraph', () => {
+    const prev = blocksToLogical(
+      [codeBlock('b_code', { en: textSlot('const a = 1;') }, { language: 'ts' })],
+      'en',
+    );
+    const next = blocksToLogical([paragraph('b_code', { en: slot('Text') })], 'en');
+    const diff = diffLogical(prev, next, new Map([['b_code', 5]]), 'en');
+    const content = diff.ops.find((op) => op.kind === 'content');
+    expect(content).toMatchObject({ blockId: 'b_code', baseRevision: 0 });
+    expect(diff.revisionUpdates.get('b_code')).toBe(1);
   });
 
   it('creates content ops for every cell of an inserted table', () => {

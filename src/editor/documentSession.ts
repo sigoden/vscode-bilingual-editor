@@ -9,6 +9,7 @@ import type {
 } from '../document/model';
 import { inlineToPlainText, isLeafBlock, otherLang } from '../document/model';
 import { walkBlocks } from '../document/ids';
+import { commentSyntaxFor, hasTranslatableComments } from '../document/code/comments';
 import { applyEditBatch, canAutoTranslate, type ApplyResult, type ContentChange, type EditOp } from '../document/patch';
 import {
   createStarterDocument,
@@ -20,7 +21,7 @@ import {
 } from '../document/migration';
 import { serializeDocument } from '../document/serialize';
 import { previewMarkdownSync, type MarkdownSyncResult } from '../document/sync/applyMarkdown';
-import { deriveImageStatus, deriveStatus, type RuntimeBlockState } from '../document/status';
+import { deriveCodeBlockStatus, deriveImageStatus, deriveStatus, type RuntimeBlockState } from '../document/status';
 import {
   readSettings,
   publicSettings,
@@ -846,6 +847,16 @@ export class DocumentSession implements vscode.Disposable {
         }
         continue;
       }
+      if (unit.kind === 'code-block') {
+        const node = this.findBlock(unit.id);
+        if (node?.type === 'codeBlock') {
+          this.statuses.set(unit.id, deriveCodeBlockStatus(node, primary, secondary, runtime));
+          if (runtime?.status === 'error' && runtime.error) {
+            this.errors.set(unit.id, runtime.error);
+          }
+        }
+        continue;
+      }
       const node = this.findBlock(unit.id);
       if (node && isLeafBlock(node)) {
         this.statuses.set(unit.id, deriveStatus(node, primary, secondary, runtime));
@@ -904,37 +915,19 @@ export class DocumentSession implements vscode.Disposable {
     return this.findRowIdForCell(blockId) ?? blockId;
   }
 
-  /** Pushes language-independent text edits to both panes of every open view. */
-  private broadcastSharedText(blockIds: string[]): void {
-    if (blockIds.length === 0) {
-      return;
-    }
-    const blocks = blockIds
-      .map((id) => this.findBlock(id))
-      .filter((node): node is BlockNode => node !== undefined);
-    if (blocks.length === 0) {
-      return;
-    }
-    const langs = [this.model.meta.primaryLang, this.model.meta.secondaryLang];
-    for (const view of this.views.values()) {
-      this.post(view.webview, this.blockUpdate(blocks, langs, 'mirror'));
-    }
-  }
-
   private applyEdits(webview: vscode.Webview, ops: EditOp[], docRevision: number, lang: LangCode): void {
     if (this.readOnly || this.invalid) {
       this.sendInit(webview);
       return;
     }
-    const isSharedText = (op: EditOp): boolean => op.kind === 'codeBlockText';
-    const hasStructural = ops.some((op) => op.kind !== 'content' && !isSharedText(op));
+    const hasStructural = ops.some((op) => op.kind !== 'content' && op.kind !== 'codeBlockText');
     if (hasStructural && docRevision !== this.docRevision) {
       this.sendStateTo(webview, 'conflict');
       return;
     }
     for (const op of ops) {
       if (
-        (op.kind === 'content' || isSharedText(op)) &&
+        (op.kind === 'content' || op.kind === 'codeBlockText') &&
         'lang' in op &&
         op.lang !== this.model.meta.primaryLang &&
         op.lang !== this.model.meta.secondaryLang
@@ -1020,13 +1013,6 @@ export class DocumentSession implements vscode.Disposable {
           this.post(view.webview, this.blockUpdate(blocks, langs, 'remote'));
         }
       }
-    }
-
-    // Shared text (e.g. code blocks) is language-independent. Send it with
-    // both languages to every view so the sibling pane in the same webview
-    // applies it; a source-language-only patch would be ignored there.
-    if (!result.structural) {
-      this.broadcastSharedText(result.sharedTextBlocks);
     }
 
     if (rejectedIds.length > 0 && !result.structural) {
@@ -1138,14 +1124,18 @@ export class DocumentSession implements vscode.Disposable {
         const target = node.alt[targetLang];
         return !target || target.text.trim().length === 0 || target.derivedFrom !== null;
       }
+      if (node.type === 'codeBlock') {
+        const target = node.langs[targetLang];
+        return !target || target.text.trim().length === 0 || target.derivedFrom !== null;
+      }
       return isLeafBlock(node) && canAutoTranslate(node, targetLang);
     });
   }
 
   /**
-   * Text that needs no translation (e.g. punctuation-only units) is mirrored
-   * locally without a provider so it stays in sync like a code block. Manual
-   * targets are still left alone unless the request is forced.
+   * Text that needs no translation (punctuation-only units, code blocks with
+   * no comments) is mirrored locally without a provider so it stays in sync.
+   * Manual targets are still left alone unless the request is forced.
    * Returns true when the unit was handled without a queue task.
    */
   private mirrorPassthroughUnit(
@@ -1155,7 +1145,12 @@ export class DocumentSession implements vscode.Disposable {
     source: string,
     force: boolean,
   ): boolean {
-    if (!isPassthroughSource(source)) {
+    const unit = findUnit(this.model, unitId);
+    const language =
+      typeof unit?.attrs?.language === 'string' ? unit.attrs.language : undefined;
+    const commentFreeCode =
+      unit?.kind === 'code-block' && !hasTranslatableComments(source, commentSyntaxFor(language));
+    if (!isPassthroughSource(source) && !commentFreeCode) {
       return false;
     }
     if (!force && !this.unitHasWritableCell(unitId, targetLang)) {
@@ -1410,6 +1405,22 @@ export class DocumentSession implements vscode.Disposable {
       if (node.type === 'image') {
         const source = node.alt[sourceLang];
         const target = node.alt[targetLang];
+        if (!target || target.text.trim().length === 0) {
+          needs = true;
+        } else if (
+          target.derivedFrom?.lang !== sourceLang ||
+          target.derivedFrom.revision !== (source?.revision ?? 0)
+        ) {
+          if (target.origin === 'user' && target.derivedFrom === null) {
+            continue;
+          }
+          needs = true;
+        }
+        continue;
+      }
+      if (node.type === 'codeBlock') {
+        const source = node.langs[sourceLang];
+        const target = node.langs[targetLang];
         if (!target || target.text.trim().length === 0) {
           needs = true;
         } else if (
