@@ -52,8 +52,8 @@ function linked(leaf: LeafBlock, side: LangCode, other: LangCode): boolean {
 }
 
 /**
- * Derived status with runtime queue state overlaid, in the precedence order
- * documented in the plan.
+ * Derives a block status with runtime queue state overlaid. Runtime state wins;
+ * otherwise empty, synced, manual, and outdated are checked in that order.
  */
 export function deriveStatus(
   leaf: LeafBlock,

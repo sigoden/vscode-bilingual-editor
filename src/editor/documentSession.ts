@@ -532,7 +532,8 @@ export class DocumentSession implements vscode.Disposable {
   /**
    * Applies a Markdown source to the primary side. The user confirms the
    * summary, unchanged blocks keep their ids and translations, and changed
-   * blocks are marked outdated. Translation is never started here.
+   * blocks are marked outdated. Changed and added units are queued for
+   * translation after the write.
    */
   async applyMarkdownSource(markdown: string, sourceName: string, sourcePath?: string): Promise<void> {
     if (this.disposed) {
@@ -1091,10 +1092,11 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   /**
-   * Text that needs no translation (punctuation-only units, code blocks with
-   * no comments) is mirrored locally without a provider so it stays in sync.
+   * Text that needs no translation (ASCII punctuation-only units, code blocks
+   * with no comments) is mirrored locally without a provider so it stays in sync.
    * Manual targets are still left alone unless the request is forced.
-   * Returns true when the unit was handled without a queue task.
+   * Returns true when the unit was mirrored or intentionally skipped without
+   * a queue task.
    */
   private mirrorPassthroughUnit(
     unitId: string,
@@ -1294,7 +1296,7 @@ export class DocumentSession implements vscode.Disposable {
     return primary;
   }
 
-  /** Accepts a row id, a cell id, or a legacy table id and enqueues its row units. */
+  /** Accepts a row id, a cell id, or a table id and enqueues the matching row units. */
   private enqueueUnit(
     unitId: string,
     sourceLang: LangCode,

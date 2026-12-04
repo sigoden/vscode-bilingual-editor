@@ -2,9 +2,9 @@ import { franc } from 'franc';
 import { normalizeLangCode } from './code';
 
 /**
- * `franc` returns a mix of ISO 639-1, ISO 639-3 and script identifiers.
- * This map covers the codes it can return that need a BCP-47 tag; any other
- * code is already a valid BCP-47 language subtag and is used as-is.
+ * `franc` returns ISO 639-3 codes. This map converts the codes that have an
+ * ISO 639-1 equivalent; any other code is already a valid BCP-47 language
+ * subtag and is used as-is.
  */
 const FRANC_TO_BCP47: Record<string, string> = {
   afr: 'af',

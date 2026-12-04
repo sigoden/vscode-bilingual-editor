@@ -294,8 +294,8 @@ function applyContent(
 }
 
 /**
- * Code blocks keep one text slot per language. The guard is the slot revision
- * the webview based its edit on.
+ * Code blocks keep one text slot per language. `baseRevision` is the slot
+ * revision the webview based its edit on; a mismatch rejects the op.
  */
 function applyCodeBlockText(
   root: BilingualDocument,
@@ -360,8 +360,8 @@ function applyCodeBlockText(
 
 /**
  * Applies a batch of operations from one webview. Structural operations are
- * validated and applied first, then shared text and content operations use
- * optimistic checks.
+ * validated and applied first, then code-block text and content operations
+ * use optimistic checks.
  */
 export function applyEditBatch(
   model: BilingualDocument,
@@ -414,8 +414,8 @@ export function applyEditBatch(
 /**
  * Automatic translation may fill an empty target or refresh a target that was
  * already derived from the other side. A manual translation is left alone
- * until the user explicitly retranslates it. Imported text only ever occupies
- * the source side, so a non-empty target without a derivation link is manual.
+ * until the user explicitly retranslates it. Imported text is normally on the
+ * source side; a non-empty target without a derivation link is treated as manual.
  */
 export function canAutoTranslate(block: BlockNode, targetLang: LangCode): boolean {
   if (block.type === 'codeBlock') {

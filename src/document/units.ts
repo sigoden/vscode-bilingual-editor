@@ -30,8 +30,8 @@ function tableRowCells(row: BlockNode | undefined): BlockNode[] {
 
 /**
  * Enumerates translatable units in document order. A table is represented by
- * its rows, and a row with no cells is not a unit. Image alts require a source
- * slot to exist, matching the translation queue's own rule.
+ * its rows, and a row with no cells is not a unit. An image is a unit only
+ * when it has at least one alt slot.
  */
 export function collectUnitDescriptors(blocks: BlockNode[]): UnitDescriptor[] {
   const units: UnitDescriptor[] = [];
@@ -118,9 +118,9 @@ export function isSlotEmpty(slot: Slot | undefined): boolean {
 /**
  * Whether any cell of a translation unit can accept AI text from a
  * non-forced request. Empty and derived slots are writable; manual ones
- * are not. Imported text only ever occupies the source side, so a filled
- * target is always manual or derived. Shared by the host scheduler and the
- * webview's document-wide retranslate confirmation.
+ * are not. Imported text is normally on the source side; any other filled
+ * target without a derivation link is treated as manual. Shared by the host
+ * scheduler and the webview's document-wide retranslate confirmation.
  */
 export function unitHasWritableCell(
   blocks: BlockNode[],

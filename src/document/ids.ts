@@ -20,8 +20,8 @@ function toBase64Url(bytes: Uint8Array): string {
 }
 
 /**
- * Creates a 12 character base64url id. Works in Node and in the webview
- * through the Web Crypto API.
+ * Creates an id with a `b_` prefix and 12 base64url characters. Works in Node
+ * and in the webview through the Web Crypto API.
  */
 export function createBlockId(): string {
   const bytes = new Uint8Array(9);

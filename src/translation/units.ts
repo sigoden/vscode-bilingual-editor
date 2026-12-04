@@ -406,7 +406,7 @@ export function isTooLarge(source: string): boolean {
   return source.length > 12000;
 }
 
-/** True when a source holds only non-alphanumeric ASCII characters (whitespace included). */
+/** True when a trimmed source is non-empty and every character is ASCII and non-alphanumeric. */
 export function isPassthroughSource(source: string): boolean {
   const value = source.trim();
   return value.length > 0 && !/[^\x00-\x7F]/.test(value) && !/[A-Za-z0-9]/.test(value);

@@ -9,13 +9,14 @@ export interface PersistenceOptions {
   onCommitted?: (previousText: string) => void;
   /** Called after every write attempt so the session can reconcile external edits. */
   onSettled?: (documentText: string) => void;
-  /** Called when the current model cannot be serialized into a valid document. */
+  /** Called when a write is rejected or cannot be completed safely. */
   onRejected?: (message: string) => void;
 }
 
 /**
- * The single writer for a document. Applies the smallest possible replacement
- * and coalesces rapid changes into one workspace edit.
+ * The single writer for a document. Applies a minimal replacement, or a full
+ * replacement for large changes, and coalesces rapid changes into one
+ * workspace edit.
  *
  * All offsets are computed against `TextDocument.getText()`, which keeps the
  * document's end-of-line sequence, so a CRLF file is never edited with LF

@@ -254,7 +254,7 @@
   gap: 6px;
 }
 
-/* Keep the secondary pane's status popover clear of the inline code action. */
+/* Keep the secondary pane's status popover clear of the block action. */
 .pane-secondary .block-popover {
   left: 30px;
 }

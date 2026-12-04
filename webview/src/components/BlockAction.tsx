@@ -73,9 +73,9 @@ function unitHasText(doc: BilingualDocument, unitId: string, lang: LangCode): bo
 }
 
 /**
- * A VS Code-style code action anchored to the active unit in the secondary
- * pane. It can regenerate the unit's translation from the primary pane or
- * sync the edited secondary text back into the primary pane.
+ * A lightbulb action anchored to the active unit in the secondary pane. It can
+ * regenerate the unit's translation from the primary pane or translate the
+ * edited secondary text back into the primary pane.
  */
 export function BlockAction({ editor, doc, lang, activeBlockId, composing, readOnly }: BlockActionProps) {
   const [menuOpen, setMenuOpen] = useState(false);

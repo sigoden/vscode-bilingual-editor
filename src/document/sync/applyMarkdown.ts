@@ -27,7 +27,7 @@ export interface MarkdownSyncResult {
   model: BilingualDocument;
   summary: MarkdownSyncSummary;
   changed: boolean;
-  /** Translation units whose source content changed or that were added. */
+  /** Ids of blocks or tables whose source content changed or that were added. */
   translationUnitIds: string[];
 }
 

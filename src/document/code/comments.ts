@@ -1,8 +1,8 @@
 /**
  * Comment scanning for code blocks. The translation pipeline only allows the
- * comment bodies to change; everything else must stay byte-identical. These
- * helpers detect comment markers while respecting string literals, and strip
- * comment bodies in a way that keeps line structure.
+ * comment bodies to change; code, markers, and line breaks must otherwise
+ * match. These helpers detect comment markers while respecting string
+ * literals, and strip comment bodies in a way that keeps line structure.
  */
 
 export interface LineCommentRule {

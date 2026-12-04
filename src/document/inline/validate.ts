@@ -67,8 +67,7 @@ function contentLength(value: string): number {
  * Length heuristics catch degenerate output such as a one-word summary or an
  * added preface. They must not reject terse translations: CJK text is often
  * much shorter than its source, so the lower bound is an absolute floor with
- * a low ratio instead of the old 25% rule. Both bounds are measured in code
- * points without whitespace.
+ * a low ratio. Both bounds count non-whitespace code points.
  */
 export function checkLengthDeviation(
   source: string,

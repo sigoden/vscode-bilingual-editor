@@ -12,8 +12,8 @@ function isFrontmatterBlock(node: BlockNode | undefined): node is LeafBlock {
 
 /**
  * The frontmatter paragraph holds the raw YAML text verbatim so the source
- * export matches the imported file, including blank lines after the closing
- * delimiter. It is written outside the Markdown tree to avoid escaping.
+ * export reproduces the imported frontmatter, including blank lines after the
+ * closing delimiter. It is written outside the Markdown tree to avoid escaping.
  */
 export function documentToMarkdown(doc: BilingualDocument, lang: LangCode): string {
   const eol = doc.meta.eol === 'crlf' ? '\r\n' : '\n';

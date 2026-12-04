@@ -30,7 +30,7 @@ export class Debouncer {
     await this.run();
   }
 
-  /** Cancels a scheduled run without executing it. */
+  /** Cancels a pending run and reports whether one was scheduled. */
   consume(): boolean {
     const wasPending = this.pending;
     this.cancel();

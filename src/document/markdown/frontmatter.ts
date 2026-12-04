@@ -18,8 +18,8 @@ function lineText(text: string, start: number, end: number): string {
 
 /**
  * Splits a leading YAML frontmatter block off a Markdown document. The raw
- * text is kept verbatim so importing and exporting can reproduce the original
- * file byte for byte, including its line endings.
+ * text is kept verbatim so importing and exporting can reproduce the
+ * frontmatter byte for byte, including its line endings.
  */
 export function extractFrontmatter(markdown: string): FrontmatterExtraction {
   const eol: MarkdownEol = markdown.includes('\r\n') ? '\r\n' : '\n';
