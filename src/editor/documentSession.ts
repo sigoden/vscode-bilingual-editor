@@ -1746,7 +1746,6 @@ export class DocumentSession implements vscode.Disposable {
       docRevision: this.docRevision,
       statuses: Object.fromEntries(this.statuses),
       errors: Object.fromEntries(this.errors),
-      dirty: this.document.isDirty,
       invalid: this.invalid,
       readOnly: this.readOnly,
       ...(this.readOnlyReason ? { readOnlyReason: this.readOnlyReason } : {}),
@@ -1791,7 +1790,6 @@ export class DocumentSession implements vscode.Disposable {
       type: 'status',
       statuses: Object.fromEntries(this.statuses),
       errors: Object.fromEntries(this.errors),
-      dirty: this.document.isDirty,
       provider: this.providerState,
       queue: this.queueState(),
     };

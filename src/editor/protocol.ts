@@ -58,7 +58,6 @@ export interface BaseState {
   docRevision: number;
   statuses: Record<string, BlockStatus>;
   errors: Record<string, TranslationErrorCode>;
-  dirty: boolean;
   invalid: boolean;
   readOnly: boolean;
   readOnlyReason?: string;
@@ -100,7 +99,6 @@ export interface StatusMessage {
   type: 'status';
   statuses: Record<string, BlockStatus>;
   errors: Record<string, TranslationErrorCode>;
-  dirty: boolean;
   provider: ProviderState;
   queue: QueueState;
 }

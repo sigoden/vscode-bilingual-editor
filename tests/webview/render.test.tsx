@@ -136,7 +136,6 @@ function initMessage(): InitMessage {
     docRevision: 1,
     statuses: { b_smoke: 'outdated', b_image: 'empty' },
     errors: {},
-    dirty: false,
     invalid: false,
     readOnly: false,
     canRevert: false,
@@ -631,7 +630,6 @@ describe('webview React app', () => {
     const props = {
       doc,
       provider: null,
-      dirty: false,
       onSetLanguages: () => undefined,
       onSyncFromMarkdown: () => undefined,
       onRetranslateAll: () => undefined,
@@ -646,6 +644,8 @@ describe('webview React app', () => {
       expect(buttonByText('Sync from Source')?.title).toContain('source Markdown file');
       expect(buttonByText('Retranslate')?.title).toContain('API costs');
       expect(buttonByText('Retranslate')?.disabled).toBe(false);
+      expect(container.querySelector('.save-chip')).toBeNull();
+      expect(container.textContent).not.toMatch(/\b(Unsaved|Saved)\b/);
 
       await act(async () => {
         root?.render(<Toolbar {...props} readOnly />);

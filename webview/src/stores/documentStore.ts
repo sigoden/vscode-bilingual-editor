@@ -27,7 +27,6 @@ interface DocumentState {
   settings: SettingsView | null;
   provider: ProviderState | null;
   queue: QueueState;
-  dirty: boolean;
   invalid: boolean;
   readOnly: boolean;
   readOnlyReason: string | undefined;
@@ -68,7 +67,6 @@ function baseFromInit(message: InitMessage): Partial<DocumentState> {
     settings: message.settings,
     provider: message.provider,
     queue: message.queue,
-    dirty: message.dirty,
     invalid: message.invalid,
     readOnly: message.readOnly,
     readOnlyReason: message.readOnlyReason,
@@ -85,7 +83,6 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   settings: null,
   provider: null,
   queue: { running: 0, maxConcurrency: 4, pending: 0 },
-  dirty: false,
   invalid: false,
   readOnly: false,
   readOnlyReason: undefined,
@@ -114,7 +111,6 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           docRevision: state.docRevision,
           statuses: state.statuses,
           errors: state.errors,
-          dirty: state.dirty,
           invalid: state.invalid,
           readOnly: state.readOnly,
           readOnlyReason: state.readOnlyReason,
@@ -159,7 +155,6 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         set({
           statuses: status.statuses,
           errors: status.errors,
-          dirty: status.dirty,
           provider: status.provider,
           queue: status.queue,
         });

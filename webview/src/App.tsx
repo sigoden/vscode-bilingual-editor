@@ -41,7 +41,6 @@ export function App() {
   const provider = useDocumentStore((state) => state.provider);
   const settings = useDocumentStore((state) => state.settings);
   const queue = useDocumentStore((state) => state.queue);
-  const dirty = useDocumentStore((state) => state.dirty);
   const readOnly = useDocumentStore((state) => state.readOnly);
   const invalid = useDocumentStore((state) => state.invalid);
   const readOnlyReason = useDocumentStore((state) => state.readOnlyReason);
@@ -131,7 +130,6 @@ export function App() {
       <Toolbar
         doc={doc}
         provider={provider}
-        dirty={dirty}
         readOnly={readOnly || invalid}
         onSetLanguages={(primary, secondary) => void handleSetLanguages(primary, secondary)}
         onSyncFromMarkdown={() => postMessage({ type: 'syncFromMarkdown' })}

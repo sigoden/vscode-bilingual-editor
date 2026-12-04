@@ -9,7 +9,6 @@ function baseState(): BaseState {
     docRevision: 7,
     statuses: { b_one: 'synced' },
     errors: {},
-    dirty: false,
     invalid: false,
     readOnly: false,
     canRevert: false,

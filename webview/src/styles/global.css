@@ -146,15 +146,6 @@ button:focus-visible {
   border-color: currentColor;
 }
 
-.save-chip {
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.85em;
-}
-
-.save-chip.is-dirty {
-  color: var(--vscode-editorWarning-foreground, #cca700);
-}
-
 .banners {
   display: flex;
   flex-direction: column;

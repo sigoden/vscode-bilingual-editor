@@ -79,7 +79,6 @@ function initMessage(): InitMessage {
     docRevision: 1,
     statuses: {},
     errors: {},
-    dirty: false,
     invalid: false,
     readOnly: false,
     canRevert: false,

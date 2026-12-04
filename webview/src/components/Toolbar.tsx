@@ -6,7 +6,6 @@ import { LanguageSelect } from './LanguageSelect';
 interface ToolbarProps {
   doc: BilingualDocument;
   provider: ProviderState | null;
-  dirty: boolean;
   readOnly?: boolean;
   onSetLanguages: (primary?: string, secondary?: string) => void;
   onSyncFromMarkdown: () => void;
@@ -32,7 +31,6 @@ function providerLabel(provider: ProviderState | null): string {
 export function Toolbar({
   doc,
   provider,
-  dirty,
   readOnly = false,
   onSetLanguages,
   onSyncFromMarkdown,
@@ -89,16 +87,6 @@ export function Toolbar({
         <button type="button" onClick={openSettings} title="Open editor settings">
           Settings
         </button>
-        <span
-          className={`save-chip ${dirty ? 'is-dirty' : ''}`}
-          title={
-            dirty
-              ? 'Changes are queued for write-back to the document.'
-              : 'All changes have been written to the document.'
-          }
-        >
-          {dirty ? 'Unsaved' : 'Saved'}
-        </span>
       </div>
     </header>
   );
