@@ -531,7 +531,7 @@ describe('webview React app', () => {
       expect(container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.disabled).toBe(true);
 
       const emptyDoc = documentWith([
-        paragraph('b_one', { en: slot('English'), 'zh-CN': slot('') }),
+        paragraph('b_one', { en: slot('English'), 'zh-CN': slot('', { origin: 'user' }) }),
       ]);
       // With an empty secondary slot, only Retranslate is available.
       await act(async () => {

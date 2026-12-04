@@ -413,8 +413,9 @@ export function applyEditBatch(
 
 /**
  * Automatic translation may fill an empty target or refresh a target that was
- * already derived from the other side. A manual or imported translation is
- * left alone until the user explicitly retranslates it.
+ * already derived from the other side. A manual translation is left alone
+ * until the user explicitly retranslates it. Imported text only ever occupies
+ * the source side, so a non-empty target without a derivation link is manual.
  */
 export function canAutoTranslate(block: BlockNode, targetLang: LangCode): boolean {
   if (block.type === 'codeBlock') {

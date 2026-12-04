@@ -35,7 +35,7 @@ describe('serialization', () => {
   it('is deterministic and round trips', () => {
     const doc = documentWith([
       paragraph('b_one', {
-        'zh-CN': slot('你好'),
+        'zh-CN': slot('你好', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),
         en: slot('Hello'),
       }),
     ]);
@@ -64,7 +64,7 @@ describe('serialization', () => {
   it('orders language keys alphabetically', () => {
     const doc = documentWith([
       paragraph('b_one', {
-        'zh-CN': slot('你好'),
+        'zh-CN': slot('你好', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),
         en: slot('Hello'),
       }),
     ]);
@@ -250,8 +250,11 @@ describe('status', () => {
     expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('manual');
   });
 
-  it('derives outdated for two imported sides with no link', () => {
-    const leaf = paragraph('b_one', { en: slot('Hello'), 'zh-CN': slot('你好') });
+  it('derives outdated for a stale derived target without manual edits', () => {
+    const leaf = paragraph('b_one', {
+      en: slot('Hello', { revision: 2, origin: 'import' }),
+      'zh-CN': slot('你好', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),
+    });
     expect(deriveStatus(leaf, 'en', 'zh-CN')).toBe('outdated');
   });
 
@@ -282,8 +285,8 @@ describe('status', () => {
     image.alt['zh-CN'] = {
       text: '图',
       revision: 1,
-      origin: 'import',
-      derivedFrom: null,
+      origin: 'ai',
+      derivedFrom: { lang: 'en', revision: 0 },
     };
     expect(deriveImageStatus(image, 'en', 'zh-CN')).toBe('outdated');
   });

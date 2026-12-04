@@ -20,21 +20,15 @@ describe('unitHasWritableCell', () => {
     expect(unitHasWritableCell(blocks, 'b_derived', 'zh-CN')).toBe(true);
   });
 
-  it('rejects manual and imported leaf targets', () => {
+  it('rejects manual leaf targets', () => {
     const blocks = documentWith([
       {
         id: 'b_manual',
         type: 'paragraph',
         langs: { en: slot('Hello'), 'zh-CN': slot('你好', { origin: 'user' }) },
       },
-      {
-        id: 'b_import',
-        type: 'paragraph',
-        langs: { en: slot('Hello'), 'zh-CN': slot('你好', { origin: 'import' }) },
-      },
     ]).blocks;
     expect(unitHasWritableCell(blocks, 'b_manual', 'zh-CN')).toBe(false);
-    expect(unitHasWritableCell(blocks, 'b_import', 'zh-CN')).toBe(false);
   });
 
   it('applies the same rule to code blocks and image alt text', () => {

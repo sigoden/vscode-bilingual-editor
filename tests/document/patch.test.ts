@@ -208,7 +208,7 @@ describe('applyEditBatch structure', () => {
 
   it('only auto-writes empty or previously derived targets', () => {
     const doc = documentWith([
-      paragraph('b_one', { en: slot('Hello'), 'zh-CN': slot('Imported') }),
+      paragraph('b_one', { en: slot('Hello'), 'zh-CN': slot('Manual', { origin: 'user' }) }),
       paragraph('b_two', {
         en: slot('Hello'),
         'zh-CN': slot('Old', { origin: 'ai', derivedFrom: { lang: 'en', revision: 1 } }),

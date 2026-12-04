@@ -13,6 +13,7 @@ export function text(value: string): InlineNode[] {
   return value.length > 0 ? [{ type: 'text', text: value }] : [];
 }
 
+/** Defaults model a freshly imported source slot; target-side fixtures should pass an explicit origin. */
 export function slot(
   value: string,
   options: { revision?: number; origin?: SlotOrigin; derivedFrom?: LangSlot['derivedFrom'] } = {},
@@ -29,6 +30,7 @@ export function paragraph(id: string, langs: LeafBlock['langs']): LeafBlock {
   return { id, type: 'paragraph', langs };
 }
 
+/** Defaults model a freshly imported source slot; target-side fixtures should pass an explicit origin. */
 export function textSlot(
   value: string,
   options: { revision?: number; origin?: SlotOrigin; derivedFrom?: TextSlot['derivedFrom'] } = {},

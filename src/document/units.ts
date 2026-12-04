@@ -117,9 +117,10 @@ export function isSlotEmpty(slot: Slot | undefined): boolean {
 
 /**
  * Whether any cell of a translation unit can accept AI text from a
- * non-forced request. Empty and derived slots are writable; manual or
- * imported ones are not. Shared by the host scheduler and the webview's
- * document-wide retranslate confirmation.
+ * non-forced request. Empty and derived slots are writable; manual ones
+ * are not. Imported text only ever occupies the source side, so a filled
+ * target is always manual or derived. Shared by the host scheduler and the
+ * webview's document-wide retranslate confirmation.
  */
 export function unitHasWritableCell(
   blocks: BlockNode[],
