@@ -10,13 +10,14 @@ function isFrontmatterBlock(node: BlockNode | undefined): node is LeafBlock {
   return node?.type === 'paragraph' && node.attrs?.frontmatter === true;
 }
 
-/**
- * The frontmatter paragraph holds the raw YAML text verbatim so the source
- * export reproduces the imported frontmatter, including blank lines after the
- * closing delimiter. It is written outside the Markdown tree to avoid escaping.
- */
-export function documentToMarkdown(doc: BilingualDocument, lang: LangCode): string {
-  const eol = doc.meta.eol === 'crlf' ? '\r\n' : '\n';
+function applyEofWhitespace(markdown: string, eofWhitespace: string | undefined): string {
+  if (eofWhitespace === undefined) {
+    return markdown;
+  }
+  return markdown.replace(/[ \t\n]*$/, '') + eofWhitespace;
+}
+
+function renderMarkdown(doc: BilingualDocument, lang: LangCode): string {
   const [first, ...rest] = doc.blocks;
   if (isFrontmatterBlock(first)) {
     const slot = first.langs[lang];
@@ -25,10 +26,29 @@ export function documentToMarkdown(doc: BilingualDocument, lang: LangCode): stri
     const body = rest.length > 0 ? blocksToMarkdown(rest, lang) : '';
     const prefix = inlineToPlainText(nodes);
     if (prefix.length === 0) {
-      return toEol(body, eol);
+      return applyEofWhitespace(body, doc.meta.eofWhitespace);
     }
-    const separated = prefix.endsWith('\n') || body.length === 0 ? prefix : `${prefix}\n`;
-    return toEol(separated + body, eol);
+    // With no body content the frontmatter raw text is the whole document and
+    // already carries its own trailing whitespace; stripping it with the file
+    // suffix would remove the separator when the target side is untranslated.
+    if (body.trim().length === 0) {
+      return prefix;
+    }
+    const separated = prefix.endsWith('\n') ? prefix : `${prefix}\n`;
+    return separated + applyEofWhitespace(body, doc.meta.eofWhitespace);
   }
-  return toEol(blocksToMarkdown(doc.blocks, lang), eol);
+  return applyEofWhitespace(blocksToMarkdown(doc.blocks, lang), doc.meta.eofWhitespace);
+}
+
+/**
+ * The frontmatter paragraph holds the raw YAML text verbatim so the source
+ * export reproduces the imported frontmatter, including blank lines after the
+ * closing delimiter. It is written outside the Markdown tree to avoid escaping.
+ * Leading blank lines and the trailing whitespace run are restored separately
+ * because the Markdown tree does not represent either.
+ */
+export function documentToMarkdown(doc: BilingualDocument, lang: LangCode): string {
+  const eol = doc.meta.eol === 'crlf' ? '\r\n' : '\n';
+  const leading = doc.meta.leadingWhitespace ?? '';
+  return toEol(leading + renderMarkdown(doc, lang), eol);
 }

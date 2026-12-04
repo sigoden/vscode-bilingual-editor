@@ -5,7 +5,8 @@ import { markdownToDocument } from '../../src/document/markdown/import';
 import { documentToMarkdown } from '../../src/document/markdown/export';
 import { serializeDocument } from '../../src/document/serialize';
 import { parseText } from '../../src/document/migration';
-import { collectUnits, unitSourceText } from '../../src/translation/units';
+import { buildPreparedRequest, collectUnits, unitSourceText } from '../../src/translation/units';
+import { applyValidatedTranslation, validateUnitOutput } from '../../src/translation/guard';
 import type { BlockNode } from '../../src/document/model';
 
 const markdown = readFileSync(join(__dirname, 'fixtures', 'article.md'), 'utf8');
@@ -149,6 +150,85 @@ describe('markdown formatting preservation', () => {
     expect(roundTrip(source)).toBe(source);
   });
 
+  it('keeps a missing final newline', () => {
+    const source = '# Title\n\nBody';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps multiple blank lines at end of file', () => {
+    const source = '# Title\n\nBody\n\n\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps CRLF without a final newline', () => {
+    const source = '# Title\r\n\r\nBody';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps multiple blank lines between blocks and lists', () => {
+    const source = 'A\n\n\nB\n\n\n- One\n\n\n- Two\n\n\nAfter\n\n\n# Head\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps multiple blank lines inside list items and blockquotes', () => {
+    const source = [
+      '- One',
+      '',
+      '',
+      '  Second paragraph',
+      '',
+      '',
+      '  - Nested',
+      '',
+      '',
+      '- Two',
+      '',
+      '> Quote',
+      '>',
+      '>',
+      '> Second',
+      '',
+    ].join('\n');
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps adjacent blocks with no blank line', () => {
+    expect(roundTrip('# A\n# B\nBody\n- One\n# C\n')).toBe('# A\n# B\nBody\n- One\n# C\n');
+    expect(roundTrip('- One\n> Quote\n')).toBe('- One\n> Quote\n');
+  });
+
+  it('keeps leading blank lines and their whitespace', () => {
+    expect(roundTrip('\n\nBody\n')).toBe('\n\nBody\n');
+    expect(roundTrip('  \n\t\nBody\n')).toBe('  \n\t\nBody\n');
+  });
+
+  it('keeps trailing whitespace after the last line', () => {
+    expect(roundTrip('Body\n   ')).toBe('Body\n   ');
+    expect(roundTrip('Body\n\n  \n')).toBe('Body\n\n  \n');
+    expect(roundTrip('Body  \n')).toBe('Body  \n');
+  });
+
+  it('keeps CRLF with multiple blank lines', () => {
+    const source = '---\r\na: 1\r\n---\r\n\r\n\r\n- One\r\n\r\n\r\n- Two\r\n\r\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps multiple blank lines before other block types', () => {
+    const source =
+      'A\n\n\n![x](./y.png)\n\n\n```ts\nx\n```\n\n\n---\n\n\n<div>raw</div>\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
+  it('round-trips a whitespace-only document', () => {
+    expect(roundTrip('\n\n')).toBe('\n\n');
+    expect(roundTrip('  \n\t\n')).toBe('  \n\t\n');
+  });
+
+  it('keeps end-of-file blank lines after a frontmatter body', () => {
+    const source = '---\nname: demo\n---\n\nBody\n\n';
+    expect(roundTrip(source)).toBe(source);
+  });
+
   it('keeps the frontmatter visible and translatable', () => {
     const source = '---\nname: demo\ndescription: hello\n---\n\nBody\n';
     const doc = markdownToDocument(source, { lang: 'en', secondaryLang: 'zh-CN' });
@@ -200,6 +280,41 @@ describe('markdown formatting preservation', () => {
   it('keeps all blank lines after frontmatter', () => {
     const source = '---\nname: demo\n---\n\n\nBody\n';
     expect(roundTrip(source)).toBe(source);
+  });
+
+  it('keeps whitespace-only lines after frontmatter', () => {
+    const source = '---\nname: demo\n---\n  \nBody\n';
+    expect(roundTrip(source)).toBe(source);
+
+    const doc = markdownToDocument(source, { lang: 'en', secondaryLang: 'zh-CN' });
+    expect(documentToMarkdown(doc, 'zh-CN')).toBe('---\nname: demo\n---\n  \n');
+  });
+
+  it('exports the blank line after translated frontmatter', () => {
+    const source = [
+      '---',
+      'name: xvideo',
+      'description: "Use for videos."',
+      '---',
+      '',
+      '## Transcript',
+      '',
+    ].join('\n');
+    const doc = markdownToDocument(source, { lang: 'en', secondaryLang: 'zh-CN' });
+    const frontmatter = doc.blocks[0];
+    expect(frontmatter?.type).toBe('paragraph');
+    const prepared = buildPreparedRequest(doc, frontmatter?.id ?? '', 'en', 'zh-CN', 0);
+    expect(prepared).not.toBeNull();
+    const validation = validateUnitOutput(
+      doc,
+      prepared!,
+      '---\nname: xvideo\ndescription: "用于视频。"\n---',
+    );
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared!, validation.value!);
+    expect(documentToMarkdown(applied.model, 'zh-CN')).toBe(
+      '---\nname: xvideo\ndescription: "用于视频。"\n---\n\n##\n',
+    );
   });
 
   it('exports a frontmatter-only document without an extra line', () => {

@@ -15,11 +15,20 @@ export interface DocumentMeta {
   sourceMarkdownPath?: string;
   /** Line endings of the source Markdown; LF is assumed when omitted. */
   eol?: 'lf' | 'crlf';
+  /** Blank-line prefix before the first block, including any spaces and tabs. */
+  leadingWhitespace?: string;
+  /** Trailing whitespace at the end of the source Markdown. */
+  eofWhitespace?: string;
 }
 
 export interface BaseNode {
   id: string;
   type: BlockType;
+  /**
+   * Presentation metadata. `blankBefore` is the number of blank lines before
+   * this block inside its parent flow; it is omitted when the parent default
+   * applies.
+   */
   attrs?: Record<string, unknown>;
 }
 

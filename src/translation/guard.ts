@@ -287,15 +287,22 @@ export function validateUnitOutput(
   }
   const source = leaf.langs[prepared.request.sourceLang]?.content ?? [];
   if (leaf.attrs?.frontmatter === true) {
+    const sourceText = inlineToPlainText(source);
     const trimmed = output.trim();
     if (!trimmed) {
       return { ok: false, reason: 'empty-output' };
     }
-    const lengthIssue = checkLengthDeviation(inlineToPlainText(source), trimmed);
+    const lengthIssue = checkLengthDeviation(sourceText, trimmed);
     if (lengthIssue) {
       return { ok: false, reason: lengthIssue };
     }
-    return { ok: true, value: { kind: 'inline', nodes: plainTextToInline(trimmed) } };
+    // The trailing whitespace belongs to the frontmatter block layout, not to
+    // the sentence the model translates. Keep the source's trailing run.
+    const trailing = sourceText.match(/[ \t\n]*$/)?.[0] ?? '';
+    return {
+      ok: true,
+      value: { kind: 'inline', nodes: plainTextToInline(trimmed + trailing) },
+    };
   }
   const validation = validateInlineTranslation(source, output);
   if (!validation.ok) {

@@ -90,10 +90,19 @@ const BlankBefore = Extension.create({
         types: [...BLOCK_ID_TYPES],
         attributes: {
           blankBefore: {
-            default: false,
-            parseHTML: (element) => element.getAttribute('data-blank-before') === 'true',
+            default: null,
+            parseHTML: (element) => {
+              const value = element.getAttribute('data-blank-before');
+              if (value === null) {
+                return null;
+              }
+              const parsed = Number(value);
+              return Number.isFinite(parsed) ? parsed : null;
+            },
             renderHTML: (attributes) =>
-              attributes.blankBefore === true ? { 'data-blank-before': 'true' } : {},
+              typeof attributes.blankBefore === 'number' && attributes.blankBefore > 0
+                ? { 'data-blank-before': String(attributes.blankBefore) }
+                : {},
           },
         },
       },

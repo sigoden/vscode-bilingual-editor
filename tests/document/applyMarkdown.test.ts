@@ -110,6 +110,25 @@ describe('markdown source sync', () => {
     expect(cleared.model.meta.eol).toBeUndefined();
   });
 
+  it('tracks leading and trailing whitespace of the source Markdown', () => {
+    const model = documentWith([
+      paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
+    ]);
+
+    const noNewline = previewMarkdownSync(model, 'Hello', { sourceLang: 'en', now: NOW });
+    expect(noNewline.model.meta.leadingWhitespace).toBeUndefined();
+    expect(noNewline.model.meta.eofWhitespace).toBe('');
+    expect(documentToMarkdown(noNewline.model, 'en')).toBe('Hello');
+
+    const extraBlankLines = previewMarkdownSync(noNewline.model, '\n\nHello\n  \n', {
+      sourceLang: 'en',
+      now: NOW,
+    });
+    expect(extraBlankLines.model.meta.leadingWhitespace).toBe('\n\n');
+    expect(extraBlankLines.model.meta.eofWhitespace).toBe('\n  \n');
+    expect(documentToMarkdown(extraBlankLines.model, 'en')).toBe('\n\nHello\n  \n');
+  });
+
   it('updates an edited paragraph in place and keeps its translation', () => {
     const model = documentWith([
       paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
@@ -512,9 +531,9 @@ describe('markdown source sync', () => {
     expect(result.changed).toBe(false);
     expect(documentToMarkdown(result.model, 'en')).toBe(source);
     const list = result.model.blocks[0] as ContainerBlock;
-    expect(list.children[1]?.attrs).toMatchObject({ blankBefore: true });
+    expect(list.children[1]?.attrs).toMatchObject({ blankBefore: 1 });
     expect((list.children[0] as ContainerBlock).children[1]?.attrs).toMatchObject({
-      blankBefore: true,
+      blankBefore: 1,
     });
   });
 
@@ -528,5 +547,15 @@ describe('markdown source sync', () => {
 
     expect(result.changed).toBe(true);
     expect(documentToMarkdown(result.model, 'en')).toBe('- One changed\n\n- Two\n');
+  });
+
+  it('keeps multiple blank lines after a re-sync', () => {
+    const source = 'A\n\n\n- One\n\n\n- Two\n\n\nB\n\n\n';
+    const imported = markdownToDocument(source, { lang: 'en', secondaryLang: 'zh-CN', now: NOW });
+
+    const result = previewMarkdownSync(imported, source, { sourceLang: 'en', now: NOW });
+
+    expect(result.changed).toBe(false);
+    expect(documentToMarkdown(result.model, 'en')).toBe(source);
   });
 });

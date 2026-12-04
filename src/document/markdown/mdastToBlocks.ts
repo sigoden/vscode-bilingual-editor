@@ -29,21 +29,35 @@ interface Positioned {
   position?: { start: { line: number }; end: { line: number } };
 }
 
-function hasBlankLineBefore(node: Positioned, previous: Positioned | undefined): boolean {
+function blankLinesBefore(node: Positioned, previous: Positioned | undefined): number | undefined {
   if (!previous?.position || !node.position) {
-    return false;
+    return undefined;
   }
-  return node.position.start.line - previous.position.end.line > 1;
+  return Math.max(0, node.position.start.line - previous.position.end.line - 1);
+}
+
+/**
+ * Returns the blank-line count to store on a block, or undefined when the
+ * parent's canonical spacing already applies. Root and blockquote flows use one
+ * blank line by default; lists and list items use none.
+ */
+function spacingFor(
+  node: Positioned,
+  previous: Positioned | undefined,
+  canonical: number,
+): number | undefined {
+  const count = blankLinesBefore(node, previous);
+  return count === undefined || count === canonical ? undefined : count;
 }
 
 function withBlankBefore(
   attrs: Record<string, unknown> | undefined,
-  blankBefore: boolean,
+  blankBefore: number | undefined,
 ): Record<string, unknown> | undefined {
-  if (!blankBefore) {
+  if (blankBefore === undefined) {
     return attrs;
   }
-  return { ...(attrs ?? {}), blankBefore: true };
+  return { ...(attrs ?? {}), blankBefore };
 }
 
 function leaf(
@@ -51,7 +65,7 @@ function leaf(
   content: PhrasingContent[],
   lang: LangCode,
   attrs?: Record<string, unknown>,
-  blankBefore = false,
+  blankBefore?: number,
 ): LeafBlock {
   const merged = withBlankBefore(attrs, blankBefore);
   return {
@@ -76,7 +90,7 @@ function textSlot(text: string): TextSlot {
 function rawBlock(
   node: RootContent | BlockContent | DefinitionContent,
   format: 'markdown' | 'html',
-  blankBefore = false,
+  blankBefore?: number,
 ): BlockNode {
   const source =
     format === 'html' && 'value' in node && typeof node.value === 'string'
@@ -86,8 +100,8 @@ function rawBlock(
     format,
     source,
   };
-  if (blankBefore) {
-    attrs.blankBefore = true;
+  if (blankBefore !== undefined) {
+    attrs.blankBefore = blankBefore;
   }
   return {
     id: createBlockId(),
@@ -96,11 +110,11 @@ function rawBlock(
   };
 }
 
-function convertListItem(item: ListItem, lang: LangCode, blankBefore: boolean): BlockNode {
+function convertListItem(item: ListItem, lang: LangCode, blankBefore?: number): BlockNode {
   const children: BlockNode[] = [];
   let previous: ListItem['children'][number] | undefined;
   for (const child of item.children) {
-    const converted = convertFlow(child, lang, hasBlankLineBefore(child, previous));
+    const converted = convertFlow(child, lang, spacingFor(child, previous, 0));
     children.push(...converted);
     previous = child;
   }
@@ -117,7 +131,7 @@ function convertListItem(item: ListItem, lang: LangCode, blankBefore: boolean): 
   };
 }
 
-function convertTable(table: Table, lang: LangCode, blankBefore: boolean): BlockNode {
+function convertTable(table: Table, lang: LangCode, blankBefore?: number): BlockNode {
   const rows: BlockNode[] = table.children.map((row: TableRow) => {
     const cells: BlockNode[] = row.children.map((cell: TableCell, column: number) => {
       const node = leaf('tableCell', cell.children, lang, {
@@ -140,7 +154,7 @@ function convertTable(table: Table, lang: LangCode, blankBefore: boolean): Block
   };
 }
 
-function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): BlockNode[] {
+function convertFlow(node: RootContent, lang: LangCode, blankBefore?: number): BlockNode[] {
   switch (node.type) {
     case 'heading':
       return [leaf('heading', node.children, lang, { level: node.depth }, blankBefore)];
@@ -148,8 +162,8 @@ function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): Bl
       if (node.children.length === 1 && node.children[0]?.type === 'image') {
         const image = node.children[0];
         const attrs: { src: string; [key: string]: unknown } = { src: image.url };
-        if (blankBefore) {
-          attrs.blankBefore = true;
+        if (blankBefore !== undefined) {
+          attrs.blankBefore = blankBefore;
         }
         return [
           {
@@ -172,7 +186,9 @@ function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): Bl
           id: createBlockId(),
           type: 'blockquote',
           ...(attrs ? { attrs } : {}),
-          children: node.children.flatMap((child) => convertFlow(child, lang)),
+          children: node.children.flatMap((child, index) =>
+            convertFlow(child, lang, spacingFor(child, node.children[index - 1], 1)),
+          ),
         },
       ];
     }
@@ -189,7 +205,7 @@ function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): Bl
           type: ordered ? 'orderedList' : 'bulletList',
           ...(attrs ? { attrs } : {}),
           children: node.children.map((item, index) =>
-            convertListItem(item, lang, index > 0 && hasBlankLineBefore(item, node.children[index - 1])),
+            convertListItem(item, lang, spacingFor(item, node.children[index - 1], 0)),
           ),
         },
       ];
@@ -199,8 +215,8 @@ function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): Bl
       if (node.lang) {
         attrs.language = node.lang;
       }
-      if (blankBefore) {
-        attrs.blankBefore = true;
+      if (blankBefore !== undefined) {
+        attrs.blankBefore = blankBefore;
       }
       return [
         {
@@ -238,7 +254,9 @@ function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): Bl
 }
 
 export function mdastToBlocks(tree: Root, lang: LangCode): BlockNode[] {
-  return tree.children.flatMap((child) => convertFlow(child, lang));
+  return tree.children.flatMap((child, index) =>
+    convertFlow(child, lang, spacingFor(child, tree.children[index - 1], 1)),
+  );
 }
 
 export function createImportResult(tree: Root, options: ImportOptions): ImportResult {

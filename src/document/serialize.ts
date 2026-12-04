@@ -176,6 +176,12 @@ export function serializeDocument(doc: BilingualDocument): string {
         ? { sourceMarkdownPath: doc.meta.sourceMarkdownPath }
         : {}),
       ...(doc.meta.eol !== undefined ? { eol: doc.meta.eol } : {}),
+      ...(doc.meta.leadingWhitespace !== undefined
+        ? { leadingWhitespace: doc.meta.leadingWhitespace }
+        : {}),
+      ...(doc.meta.eofWhitespace !== undefined
+        ? { eofWhitespace: doc.meta.eofWhitespace }
+        : {}),
       createdAt: doc.meta.createdAt,
       updatedAt: doc.meta.updatedAt,
     },

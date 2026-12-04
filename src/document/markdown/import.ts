@@ -12,6 +12,14 @@ export interface MarkdownImportOptions {
   now?: string;
 }
 
+function leadingBlankWhitespace(markdown: string): string {
+  return markdown.match(/^(?:[ \t]*\r?\n)+/)?.[0] ?? '';
+}
+
+function trailingWhitespace(markdown: string): string {
+  return markdown.match(/[ \t\r\n]*$/)?.[0] ?? '';
+}
+
 /**
  * Frontmatter is imported as a first paragraph marked with `attrs.frontmatter`
  * so it stays visible and translatable. The raw text, including the delimiter
@@ -43,6 +51,11 @@ export function markdownToDocument(markdown: string, options: MarkdownImportOpti
   if (extracted.eol === '\r\n') {
     result.meta.eol = 'crlf';
   }
+  const leading = leadingBlankWhitespace(markdown);
+  if (leading.length > 0) {
+    result.meta.leadingWhitespace = leading;
+  }
+  result.meta.eofWhitespace = trailingWhitespace(markdown.slice(leading.length));
   return {
     version: 1,
     meta: result.meta,

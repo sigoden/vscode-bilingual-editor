@@ -162,9 +162,10 @@ export function logicalFromPm(node: PMNode): LogicalNode | null {
     if (key === 'blockId' || value === null || value === undefined) {
       continue;
     }
-    // Tiptap keeps the default `false` on every block; only a preserved blank
-    // line carries the attribute so ordinary blocks do not churn the document.
-    if (key === 'blankBefore' && value !== true) {
+    // Tiptap keeps `null` on blocks without a preserved blank line. An explicit
+    // `0` is meaningful: it forces no blank line where the parent default would
+    // otherwise add one.
+    if (key === 'blankBefore' && value === false) {
       continue;
     }
     if (key === 'frontmatter' && value !== true) {

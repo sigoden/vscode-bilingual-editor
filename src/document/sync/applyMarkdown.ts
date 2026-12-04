@@ -414,8 +414,8 @@ function mergeImage(
 ): ImageBlock {
   const merged = cloneModel(oldNode);
   merged.attrs = { ...cloneModel(oldNode.attrs), src: newNode.attrs.src };
-  if (newNode.attrs.blankBefore === true) {
-    merged.attrs.blankBefore = true;
+  if (newNode.attrs.blankBefore !== undefined) {
+    merged.attrs.blankBefore = newNode.attrs.blankBefore;
   } else {
     delete merged.attrs.blankBefore;
   }
@@ -466,7 +466,7 @@ function mergeImage(
   const changed =
     contentChanged ||
     oldNode.attrs.src !== newNode.attrs.src ||
-    (oldNode.attrs.blankBefore === true) !== (newNode.attrs.blankBefore === true) ||
+    oldNode.attrs.blankBefore !== newNode.attrs.blankBefore ||
     (oldTitle?.text ?? '') !== (newTitle?.text ?? '');
   if (changed) {
     stats.updated += 1;
@@ -573,8 +573,19 @@ function mergeMatched(
     return mergeRawBlock(oldNode, newNode, stats);
   }
   if (oldNode.type === 'horizontalRule' && newNode.type === 'horizontalRule') {
-    stats.unchanged += 1;
-    return cloneModel(oldNode);
+    const merged = cloneModel(oldNode);
+    if (newNode.attrs) {
+      merged.attrs = cloneModel(newNode.attrs);
+    } else {
+      delete merged.attrs;
+    }
+    if (matchAttrsKey(oldNode) !== matchAttrsKey(newNode)) {
+      stats.updated += 1;
+      stats.changed = true;
+    } else {
+      stats.unchanged += 1;
+    }
+    return merged;
   }
 
   // `compatible` should prevent this fallback, but keep it deterministic if the
@@ -693,6 +704,16 @@ export function previewMarkdownSync(
     next.meta.eol = imported.meta.eol;
   } else {
     delete next.meta.eol;
+  }
+  if (imported.meta.leadingWhitespace !== undefined) {
+    next.meta.leadingWhitespace = imported.meta.leadingWhitespace;
+  } else {
+    delete next.meta.leadingWhitespace;
+  }
+  if (imported.meta.eofWhitespace !== undefined) {
+    next.meta.eofWhitespace = imported.meta.eofWhitespace;
+  } else {
+    delete next.meta.eofWhitespace;
   }
   next.meta.updatedAt = options.now ?? new Date().toISOString();
 

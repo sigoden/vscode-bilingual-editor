@@ -16,26 +16,53 @@ const MARK_ORDER: Record<string, number> = {
 export const markdownProcessor = unified().use(remarkParse).use(remarkGfm);
 
 /**
- * Lists are serialized tight by default. `blankBefore` on a list item or on a
- * block inside a list item restores the blank line that was present in the
- * imported Markdown, which `spread` alone cannot express for irregular lists.
+ * `blankBefore` stores how many blank lines preceded a block in the imported
+ * Markdown. Lists and list items are serialized tightly by default, while root
+ * and blockquote flows use one blank line, so the count is only stored when it
+ * differs from that default. Returning the number from `join` restores the
+ * exact gap, including two or more blank lines.
  */
-function joinBlankBefore(_left: unknown, right: unknown, parent: unknown): boolean | undefined {
+function canJoinWithZero(left: unknown, right: unknown): boolean {
+  const leftType = (left as { type?: unknown } | undefined)?.type;
+  const rightType = (right as { type?: unknown } | undefined)?.type;
+  if (typeof leftType !== 'string' || typeof rightType !== 'string') {
+    return false;
+  }
+  if (leftType === 'paragraph' && rightType === 'paragraph') {
+    return false;
+  }
+  if (leftType === 'blockquote' && rightType === 'blockquote') {
+    return false;
+  }
+  if (leftType === 'html' && rightType === 'html') {
+    return false;
+  }
+  if (leftType === 'list' && rightType === 'list') {
+    const leftOrdered = (left as { ordered?: unknown }).ordered;
+    const rightOrdered = (right as { ordered?: unknown }).ordered;
+    if (leftOrdered === rightOrdered) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function joinBlankBefore(left: unknown, right: unknown, parent: unknown): number | undefined {
   if (!parent || typeof parent !== 'object') {
     return undefined;
   }
   const type = (parent as { type?: unknown }).type;
-  if (type !== 'list' && type !== 'listItem') {
+  if (type !== 'root' && type !== 'blockquote' && type !== 'list' && type !== 'listItem') {
     return undefined;
   }
-  if (
-    right &&
-    typeof right === 'object' &&
-    (right as { blankBefore?: unknown }).blankBefore === true
-  ) {
-    return true;
+  const count = (right as { blankBefore?: unknown } | undefined)?.blankBefore;
+  if (typeof count !== 'number') {
+    return undefined;
   }
-  return undefined;
+  if (count === 0 && !canJoinWithZero(left, right)) {
+    return undefined;
+  }
+  return count;
 }
 
 export const markdownStringifier = unified().use(remarkGfm).use(remarkStringify, {

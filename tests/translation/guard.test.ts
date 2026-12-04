@@ -270,6 +270,46 @@ describe('translation guard', () => {
     const leaf = applied.model.blocks[0] as LeafBlock;
     expect(inlineToPlainText(leaf.langs['zh-CN']?.content ?? [])).toBe('---\n名称：演示\n---');
   });
+
+  it('keeps the blank lines after frontmatter in the translated slot', () => {
+    const doc = documentWith([
+      {
+        id: 'b_fm',
+        type: 'paragraph',
+        attrs: { frontmatter: true },
+        langs: { en: slot('---\nname: demo\n---\n\n') },
+      },
+    ]);
+    const prepared = preparedFor(doc, 'b_fm');
+    expect(prepared.request.source).toBe('---\nname: demo\n---\n\n');
+    const validation = validateUnitOutput(doc, prepared, '---\n名称：演示\n---');
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    const leaf = applied.model.blocks[0] as LeafBlock;
+    expect(inlineToPlainText(leaf.langs['zh-CN']?.content ?? [])).toBe(
+      '---\n名称：演示\n---\n\n',
+    );
+  });
+
+  it('keeps whitespace-only lines after frontmatter in the translated slot', () => {
+    const doc = documentWith([
+      {
+        id: 'b_fm',
+        type: 'paragraph',
+        attrs: { frontmatter: true },
+        langs: { en: slot('---\nname: demo\n---\n  \n') },
+      },
+    ]);
+    const prepared = preparedFor(doc, 'b_fm');
+    expect(prepared.request.source).toBe('---\nname: demo\n---\n  \n');
+    const validation = validateUnitOutput(doc, prepared, '---\n名称：演示\n---');
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    const leaf = applied.model.blocks[0] as LeafBlock;
+    expect(inlineToPlainText(leaf.langs['zh-CN']?.content ?? [])).toBe(
+      '---\n名称：演示\n---\n  \n',
+    );
+  });
 });
 
 describe('applying validated translation', () => {

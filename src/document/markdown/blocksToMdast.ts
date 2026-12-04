@@ -36,12 +36,13 @@ function rawNode(node: RawBlock): RootContent {
 }
 
 interface SpacedNode {
-  blankBefore?: boolean;
+  blankBefore?: number;
 }
 
 function markBlankBefore<T extends RootContent>(node: T, source: BlockNode): T {
-  if (source.attrs?.blankBefore === true) {
-    (node as T & SpacedNode).blankBefore = true;
+  const count = source.attrs?.blankBefore;
+  if (typeof count === 'number') {
+    (node as T & SpacedNode).blankBefore = count;
   }
   return node;
 }

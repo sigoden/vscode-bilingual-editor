@@ -105,7 +105,7 @@ describe('webview logical conversion', () => {
       {
         id: 'b_list',
         type: 'bulletList',
-        attrs: { blankBefore: true },
+        attrs: { blankBefore: 2 },
         children: [
           {
             id: 'b_item_one',
@@ -115,10 +115,16 @@ describe('webview logical conversion', () => {
           {
             id: 'b_item_two',
             type: 'listItem',
-            attrs: { blankBefore: true },
+            attrs: { blankBefore: 1 },
             children: [paragraph('b_item_two_p', { en: slot('Two') })],
           },
         ],
+      },
+      {
+        id: 'b_after',
+        type: 'heading',
+        attrs: { level: 1, blankBefore: 0 },
+        langs: { en: slot('After') },
       },
     ]);
 
@@ -126,13 +132,15 @@ describe('webview logical conversion', () => {
     const schema = getSchema(createExtensions());
     const stateDoc = schema.nodeFromJSON(content);
     const list = stateDoc.child(0);
-    expect(list.attrs.blankBefore).toBe(true);
-    expect(list.child(0).attrs.blankBefore).toBe(false);
-    expect(list.child(1).attrs.blankBefore).toBe(true);
+    expect(list.attrs.blankBefore).toBe(2);
+    expect(list.child(0).attrs.blankBefore).toBe(null);
+    expect(list.child(1).attrs.blankBefore).toBe(1);
+    expect(stateDoc.child(1).attrs.blankBefore).toBe(0);
 
     const logical = logicalFromPmDocument(content);
-    expect(logical[0]?.attrs).toMatchObject({ blankBefore: true });
-    expect(logical[0]?.children?.[1]?.attrs).toMatchObject({ blankBefore: true });
+    expect(logical[0]?.attrs).toMatchObject({ blankBefore: 2 });
+    expect(logical[0]?.children?.[1]?.attrs).toMatchObject({ blankBefore: 1 });
+    expect(logical[1]?.attrs).toMatchObject({ blankBefore: 0 });
   });
 });
 
@@ -154,7 +162,7 @@ describe('webview diff', () => {
         {
           id: 'b_heading',
           type: 'heading',
-          attrs: { level: 1, blankBefore: true },
+          attrs: { level: 1, blankBefore: 2 },
           langs: { en: slot('Title') },
         },
       ],
@@ -165,7 +173,7 @@ describe('webview diff', () => {
         {
           id: 'b_heading',
           type: 'heading',
-          attrs: { blankBefore: true, level: 1 },
+          attrs: { blankBefore: 2, level: 1 },
           langs: { en: slot('Title') },
         },
       ],

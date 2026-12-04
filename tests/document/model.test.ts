@@ -61,6 +61,32 @@ describe('serialization', () => {
     );
   });
 
+  it('round trips leading and trailing whitespace with fixed key order', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    doc.meta.leadingWhitespace = '\n\n';
+    doc.meta.eofWhitespace = '\n  \n';
+    const text = serializeDocument(doc);
+    expect(text.indexOf('"leadingWhitespace"')).toBeLessThan(text.indexOf('"eofWhitespace"'));
+    expect(text.indexOf('"eofWhitespace"')).toBeLessThan(text.indexOf('"createdAt"'));
+    const parsed = parseText(text);
+    expect(parsed.meta.leadingWhitespace).toBe('\n\n');
+    expect(parsed.meta.eofWhitespace).toBe('\n  \n');
+    expect(serializeDocument(parsed)).toBe(text);
+    expect(
+      serializeDocument(documentWith([paragraph('b_one', { en: slot('Hello') })])),
+    ).not.toContain('leadingWhitespace');
+  });
+
+  it('round trips an empty trailing whitespace value', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    doc.meta.eofWhitespace = '';
+    const text = serializeDocument(doc);
+    expect(text).toContain('"eofWhitespace": ""');
+    const parsed = parseText(text);
+    expect(parsed.meta.eofWhitespace).toBe('');
+    expect(serializeDocument(parsed)).toBe(text);
+  });
+
   it('orders language keys alphabetically', () => {
     const doc = documentWith([
       paragraph('b_one', {
