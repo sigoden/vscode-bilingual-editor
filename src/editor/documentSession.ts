@@ -384,12 +384,7 @@ export class DocumentSession implements vscode.Disposable {
 
   /** Shared guard for both post-import translation paths. */
   private canTranslateImported(): boolean {
-    if (
-      this.disposed ||
-      this.readOnly ||
-      this.invalid ||
-      !this.settings.translation.autoTranslate
-    ) {
+    if (this.disposed || this.readOnly || this.invalid) {
       return false;
     }
     const primary = this.model.meta.primaryLang;
@@ -577,9 +572,7 @@ export class DocumentSession implements vscode.Disposable {
 
     const { summary } = preview;
     const plural = (count: number): string => (count === 1 ? '' : 's');
-    const translateCount = this.settings.translation.autoTranslate
-      ? preview.translationUnitIds.length
-      : 0;
+    const translateCount = preview.translationUnitIds.length;
     const message = [
       `Apply ${sourceName} to the ${this.model.meta.primaryLang} side of ${this.fileName}?`,
       '',
@@ -631,10 +624,8 @@ export class DocumentSession implements vscode.Disposable {
     }
     this.broadcastStatuses();
 
-    if (this.settings.translation.autoTranslate) {
-      for (const unitId of preview.translationUnitIds) {
-        this.enqueueUnit(unitId, this.model.meta.primaryLang, false);
-      }
+    for (const unitId of preview.translationUnitIds) {
+      this.enqueueUnit(unitId, this.model.meta.primaryLang, false);
     }
 
     logInfo(
@@ -1019,7 +1010,7 @@ export class DocumentSession implements vscode.Disposable {
     this.post(webview, { type: 'ack', docRevision: this.docRevision } satisfies AckMessage);
     this.broadcastStatuses();
 
-    if (this.settings.translation.autoTranslate) {
+    if (this.settings.translation.translateOnEdit) {
       // Every cell of an edited table row maps to the same translation unit;
       // scheduling it once avoids duplicate queue tasks and passthrough writes.
       const scheduled = new Set<string>();

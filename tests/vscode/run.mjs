@@ -15,7 +15,7 @@ await writeFile(
   JSON.stringify(
     {
       'bilingualEditor.provider.kind': 'mock',
-      'bilingualEditor.translation.autoTranslate': true,
+      'bilingualEditor.translation.translateOnEdit': true,
       'bilingualEditor.language.primaryLang': 'en',
       'bilingualEditor.language.secondLang': 'zh-CN',
     },

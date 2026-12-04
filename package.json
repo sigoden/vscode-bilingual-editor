@@ -137,10 +137,10 @@
           "minimum": 1000,
           "description": "Per-request timeout in milliseconds."
         },
-        "bilingualEditor.translation.autoTranslate": {
+        "bilingualEditor.translation.translateOnEdit": {
           "type": "boolean",
           "default": true,
-          "description": "Translate edited blocks automatically. Disable for manual-only mode."
+          "description": "Translate the other pane automatically after I edit a block. Does not affect importing or Markdown sync."
         },
         "bilingualEditor.translation.debounceMs": {
           "type": "number",

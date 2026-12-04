@@ -3,10 +3,10 @@ import { diffFields, isEmptyPatch } from '../../webview/src/components/settingsD
 
 describe('settings diff', () => {
   it('returns only fields that changed', () => {
-    const initial = { autoTranslate: true, debounceMs: 300, retryCount: 2 };
-    const current = { autoTranslate: false, debounceMs: 300, retryCount: 3 };
+    const initial = { translateOnEdit: true, debounceMs: 300, retryCount: 2 };
+    const current = { translateOnEdit: false, debounceMs: 300, retryCount: 3 };
 
-    expect(diffFields(initial, current)).toEqual({ autoTranslate: false, retryCount: 3 });
+    expect(diffFields(initial, current)).toEqual({ translateOnEdit: false, retryCount: 3 });
   });
 
   it('returns an empty patch when nothing changed', () => {

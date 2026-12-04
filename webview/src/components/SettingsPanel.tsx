@@ -328,10 +328,10 @@ export function SettingsPanel() {
           <label className="checkbox-field">
             <input
               type="checkbox"
-              checked={translation.autoTranslate}
-              onChange={(event) => updateTranslation({ autoTranslate: event.target.checked })}
+              checked={translation.translateOnEdit}
+              onChange={(event) => updateTranslation({ translateOnEdit: event.target.checked })}
             />
-            <span>Translate edited blocks automatically</span>
+            <span>Translate the other pane after I edit a block</span>
           </label>
           <label className="checkbox-field">
             <input
