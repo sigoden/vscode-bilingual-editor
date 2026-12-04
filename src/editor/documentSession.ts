@@ -70,6 +70,7 @@ import {
   resolveSourceMarkdownPath,
   sourceMarkdownPickerUri,
 } from './markdownSource';
+import { exportMarkdown } from './markdownExport';
 import { DocumentHistory } from './history';
 import { TranslationState } from './translationState';
 import { blockUpdateMessage, initMessage, stateMessageFrom } from './messages';
@@ -710,6 +711,9 @@ export class DocumentSession implements vscode.Disposable {
         return;
       case 'syncFromMarkdown':
         void this.syncFromSourceMarkdown();
+        return;
+      case 'exportMarkdown':
+        void exportMarkdown(this, message.which);
         return;
       case 'openAsText':
         void vscode.commands.executeCommand('vscode.openWith', this.uri, 'default');

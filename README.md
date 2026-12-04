@@ -6,7 +6,7 @@ Bilingual Editor shows the same document in two columns. Write in the left colum
 
 Use it to translate articles and docs, keep notes in two languages, or review a translation side by side.
 
-![BilingualEditor](https://github.com/user-attachments/assets/85f8ecb0-7fca-4e1b-a49d-5b35d536804d)
+![BilingualEditor](https://github.com/user-attachments/assets/71e5783a-08a9-48c6-a0c3-b64f222c9933)
 
 Set your language and the other language in the editor's Settings panel, then choose a translation service there. **Mock** works without an API key.
 
@@ -45,7 +45,7 @@ Your original `.md` file is untouched. The bilingual document goes into a `.bili
 ## Markdown files
 
 - **Sync from Source** in the toolbar pulls later changes from the original `.md` into the document.
-- **Export Source Markdown** and **Export Target Markdown** write either column to a `.md` file. Exports are copies — the `.bilingual.json` file remains the source of truth.
+- **Export Source Markdown** and **Export Target Markdown** in the toolbar's **More** menu write either column to a `.md` file. Exports are copies — the `.bilingual.json` file remains the source of truth.
 - Headings, quotes, lists, tables, code blocks, images, frontmatter and horizontal rules are supported. Unusual Markdown is kept as read-only text rather than dropped.
 
 ## Good to know

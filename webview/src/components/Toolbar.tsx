@@ -1,6 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import type { BilingualDocument } from '../../../src/document/model';
 import type { ProviderState } from '../bridge/messages';
-import { useUiStore } from '../stores/uiStore';
 import { LanguageSelect } from './LanguageSelect';
 
 interface ToolbarProps {
@@ -10,6 +10,22 @@ interface ToolbarProps {
   onSetLanguages: (primary?: string, secondary?: string) => void;
   onSyncFromMarkdown: () => void;
   onRetranslateAll: () => void;
+  onExportMarkdown: (which: 'primary' | 'secondary') => void;
+}
+
+const TRANSLATE_ICON =
+  'M12.87,15.07L10.33,12.56L10.36,12.53C12.1,10.59 13.34,8.36 14.07,6H17V4H10V2H8V4H1V6H12.17C11.5,7.92 10.44,9.75 9,11.35C8.07,10.32 7.3,9.19 6.69,8H4.69C5.42,9.63 6.42,11.17 7.67,12.56L2.58,17.58L4,19L9,14L12.11,17.11L12.87,15.07M18.5,10H16.5L12,22H14L15.12,19H19.87L21,22H23L18.5,10M15.88,17L17.5,12.67L19.12,17H15.88Z';
+const SYNC_ICON =
+  'M12,18A6,6 0 0,1 6,12C6,11 6.25,10.03 6.7,9.2L5.24,7.74C4.46,8.97 4,10.43 4,12A8,8 0 0,0 12,20V23L16,19L12,15M12,4V1L8,5L12,9V6A6,6 0 0,1 18,12C18,13 17.75,13.97 17.3,14.8L18.76,16.26C19.54,15.03 20,13.57 20,12A8,8 0 0,0 12,4Z';
+const ELLIPSIS_ICON =
+  'M4 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm5 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm5 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0z';
+
+function ToolbarIcon({ path, viewBox = '0 0 16 16' }: { path: string; viewBox?: string }) {
+  return (
+    <svg width="16" height="16" viewBox={viewBox} aria-hidden="true" focusable="false" fill="currentColor">
+      <path d={path} />
+    </svg>
+  );
 }
 
 function providerLabel(provider: ProviderState | null): string {
@@ -35,13 +51,46 @@ export function Toolbar({
   onSetLanguages,
   onSyncFromMarkdown,
   onRetranslateAll,
+  onExportMarkdown,
 }: ToolbarProps) {
-  const openSettings = useUiStore((state) => state.openSettings);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!moreRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMenuOpen(false);
+        moreButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
   const chipClass = !provider?.configured
     ? 'chip chip-warning'
     : provider.paused
       ? 'chip chip-error'
       : 'chip chip-ready';
+
+  const exportMarkdown = (which: 'primary' | 'secondary') => {
+    setMenuOpen(false);
+    onExportMarkdown(which);
+  };
 
   return (
     <header className="toolbar">
@@ -70,23 +119,58 @@ export function Toolbar({
       <div className="toolbar-actions">
         <button
           type="button"
+          className="toolbar-icon"
+          aria-label="Retranslate"
           onClick={onRetranslateAll}
           disabled={readOnly}
-          title="Send every translation unit to the configured provider again. This may incur API costs."
+          title="Retranslate: send every translation unit to the configured provider again. This may incur API costs."
         >
-          Retranslate
+          <ToolbarIcon path={TRANSLATE_ICON} viewBox="0 0 24 24" />
         </button>
         <button
           type="button"
+          className="toolbar-icon"
+          aria-label="Sync from source"
           onClick={onSyncFromMarkdown}
           disabled={readOnly}
-          title="Apply updates from the source Markdown file to the primary column. Existing translations are kept."
+          title="Sync from source: apply updates from the source Markdown file to the primary column. Existing translations are kept."
         >
-          Sync from Source
+          <ToolbarIcon path={SYNC_ICON} viewBox="0 0 24 24" />
         </button>
-        <button type="button" onClick={openSettings} title="Open editor settings">
-          Settings
-        </button>
+        <div className="toolbar-more" ref={moreRef}>
+          <button
+            type="button"
+            className="toolbar-icon"
+            aria-label="More"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            title="More actions"
+            onClick={() => setMenuOpen((open) => !open)}
+            ref={moreButtonRef}
+          >
+            <ToolbarIcon path={ELLIPSIS_ICON} />
+          </button>
+          {menuOpen ? (
+            <div className="toolbar-menu" role="menu" aria-label="More actions">
+              <button
+                type="button"
+                role="menuitem"
+                className="toolbar-menu-item"
+                onClick={() => exportMarkdown('primary')}
+              >
+                Export source markdown
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="toolbar-menu-item"
+                onClick={() => exportMarkdown('secondary')}
+              >
+                Export target markdown
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
     </header>
   );

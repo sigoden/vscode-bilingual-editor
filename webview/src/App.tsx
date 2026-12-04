@@ -166,6 +166,7 @@ export function App() {
         onSetLanguages={(primary, secondary) => void handleSetLanguages(primary, secondary)}
         onSyncFromMarkdown={() => postMessage({ type: 'syncFromMarkdown' })}
         onRetranslateAll={() => void handleRetranslateAll()}
+        onExportMarkdown={(which) => postMessage({ type: 'exportMarkdown', which })}
       />
       <div className="banners">
         {invalid ? (

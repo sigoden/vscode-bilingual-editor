@@ -48,14 +48,6 @@
         "title": "Bilingual Editor: Import Markdown"
       },
       {
-        "command": "bilingualEditor.exportSourceMarkdown",
-        "title": "Bilingual Editor: Export Source Markdown"
-      },
-      {
-        "command": "bilingualEditor.exportTargetMarkdown",
-        "title": "Bilingual Editor: Export Target Markdown"
-      },
-      {
         "command": "bilingualEditor.configureProvider",
         "title": "Bilingual Editor: Configure Provider"
       },

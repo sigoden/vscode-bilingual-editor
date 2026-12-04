@@ -209,6 +209,12 @@ export interface SyncFromMarkdownMessage {
   type: 'syncFromMarkdown';
 }
 
+/** Saves one side of the document as Markdown through the host save dialog. */
+export interface ExportMarkdownMessage {
+  type: 'exportMarkdown';
+  which: 'primary' | 'secondary';
+}
+
 export interface OpenAsTextMessage {
   type: 'openAsText';
 }
@@ -238,6 +244,7 @@ export type WebviewMessage =
   | OpenAsTextMessage
   | FocusBlockMessage
   | CopySourceMessage
-  | SyncFromMarkdownMessage;
+  | SyncFromMarkdownMessage
+  | ExportMarkdownMessage;
 
 export const VIEW_TYPE = 'bilingualEditor.editor';

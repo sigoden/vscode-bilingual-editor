@@ -2,15 +2,12 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { DocumentManager } from './editor/documentManager';
 import { BilingualEditorProvider } from './editor/bilingualEditorProvider';
-import type { DocumentSession } from './editor/documentSession';
-import { encodeSourceMarkdownPath, resolveSourceMarkdownPath } from './editor/markdownSource';
+import { encodeSourceMarkdownPath } from './editor/markdownSource';
 import { legacyImportTargetPath, workspaceImportTargetPath } from './editor/importTargetPath';
-import { exportMarkdownPath } from './editor/exportTargetPath';
 import { VIEW_TYPE } from './editor/protocol';
 import { createStarterDocument, migrate } from './document/migration';
 import { serializeDocument } from './document/serialize';
 import { markdownToDocument } from './document/markdown/import';
-import { documentToMarkdown } from './document/markdown/export';
 import { setApiKey } from './config/secrets';
 import { readSettings, saveProviderKind } from './config/settings';
 import { resolveDocumentLanguages } from './config/languagePrompt';
@@ -30,12 +27,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('bilingualEditor.newDocument', () => newDocument()),
     vscode.commands.registerCommand('bilingualEditor.importMarkdown', (uri?: vscode.Uri) =>
       importMarkdown(uri),
-    ),
-    vscode.commands.registerCommand('bilingualEditor.exportSourceMarkdown', () =>
-      exportMarkdown('primary'),
-    ),
-    vscode.commands.registerCommand('bilingualEditor.exportTargetMarkdown', () =>
-      exportMarkdown('secondary'),
     ),
     vscode.commands.registerCommand('bilingualEditor.configureProvider', async () => {
       const session = manager?.getActive();
@@ -184,27 +175,6 @@ async function importMarkdown(sourceUri?: vscode.Uri): Promise<void> {
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
 }
 
-async function exportMarkdown(which: 'primary' | 'secondary'): Promise<void> {
-  const session = manager?.getActive();
-  if (!session) {
-    void vscode.window.showWarningMessage('Open a bilingual document first.');
-    return;
-  }
-  await session.flush();
-  const lang =
-    which === 'primary' ? session.model.meta.primaryLang : session.model.meta.secondaryLang;
-  const uri = await saveDialog(defaultExportUri(session, which, lang), 'Markdown', [
-    'md',
-    'markdown',
-  ]);
-  if (!uri) {
-    return;
-  }
-  const markdown = documentToMarkdown(session.model, lang);
-  await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(markdown));
-  logInfo(`Exported ${lang} Markdown to ${uri.fsPath}.`);
-}
-
 interface ProviderQuickPick extends vscode.QuickPickItem {
   action: 'apiKey' | 'settings' | 'mock';
 }
@@ -346,25 +316,4 @@ async function saveDialog(
 function defaultSaveUri(name: string): vscode.Uri | undefined {
   const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
   return folder ? vscode.Uri.joinPath(folder, name) : undefined;
-}
-
-/**
- * Prefers the linked source Markdown, then reverses the import mapping. Target
- * exports insert the language code before the extension (`guide.zh-CN.md`).
- */
-function defaultExportUri(
-  session: DocumentSession,
-  which: 'primary' | 'secondary',
-  lang: string,
-): vscode.Uri {
-  const stored = session.model.meta.sourceMarkdownPath;
-  const linked = stored ? resolveSourceMarkdownPath(session.uri, stored) : undefined;
-  const target = exportMarkdownPath({
-    ...(linked ? { linkedSourcePath: linked.fsPath } : {}),
-    bilingualPath: session.uri.fsPath,
-    workspaceFolder: vscode.workspace.getWorkspaceFolder(session.uri)?.uri.fsPath,
-    outputDirectory: readSettings().import.outputDirectory,
-    ...(which === 'secondary' ? { lang } : {}),
-  });
-  return vscode.Uri.file(target);
 }

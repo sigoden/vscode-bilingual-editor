@@ -8,8 +8,6 @@ import { serializeDocument } from '../../../src/document/serialize';
 const COMMANDS = [
   'bilingualEditor.newDocument',
   'bilingualEditor.importMarkdown',
-  'bilingualEditor.exportSourceMarkdown',
-  'bilingualEditor.exportTargetMarkdown',
   'bilingualEditor.configureProvider',
   'bilingualEditor.setApiKey',
 ];

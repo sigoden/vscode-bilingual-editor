@@ -208,9 +208,10 @@ describe('webview React app', () => {
     expect(errors).toEqual([]);
     expect(container.querySelector('input[aria-label="Primary language"]')).not.toBeNull();
     expect(container.querySelector('input[aria-label="Secondary language"]')).not.toBeNull();
-    expect(container.textContent).toContain('Retranslate');
-    expect(container.textContent).toContain('Sync from Source');
-    expect(container.textContent).toContain('Settings');
+    expect(container.querySelector('button[aria-label="Retranslate"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Sync from source"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="More"]')).not.toBeNull();
+    expect(container.querySelector('.toolbar')?.textContent).not.toContain('Settings');
     expect(container.textContent).toContain('Hello from the webview smoke test.');
     expect(container.textContent).toContain('Cell A');
     expect(container.textContent).toContain('Added row A');
@@ -321,7 +322,7 @@ describe('webview React app', () => {
         Array.from(container.querySelectorAll('button')).find((button) => button.textContent === text);
 
       await act(async () => {
-        buttonByText('Settings')?.click();
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'openSettings' } }));
       });
 
       const temperature = Array.from(container.querySelectorAll('input')).find((input) =>
@@ -598,18 +599,14 @@ describe('webview React app', () => {
         await new Promise((resolve) => setTimeout(resolve, 60));
       });
 
-      const actions = Array.from(
-        container.querySelectorAll<HTMLButtonElement>('.toolbar-actions button'),
+      const syncButton = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Sync from source"]',
       );
-      expect(actions.map((button) => button.textContent)).toEqual([
-        'Retranslate',
-        'Sync from Source',
-        'Settings',
-      ]);
-      expect(actions[1]?.title).toContain('source Markdown file');
+      expect(syncButton?.title).toContain('source Markdown file');
+      expect(container.querySelectorAll('.toolbar-actions button').length).toBe(3);
 
       await act(async () => {
-        actions[1]?.click();
+        syncButton?.click();
       });
 
       expect(posted.slice(postedBefore)).toContainEqual({ type: 'syncFromMarkdown' });
@@ -633,25 +630,94 @@ describe('webview React app', () => {
       onSetLanguages: () => undefined,
       onSyncFromMarkdown: () => undefined,
       onRetranslateAll: () => undefined,
+      onExportMarkdown: () => undefined,
     };
     try {
       await act(async () => {
         root = createRoot(container);
         root.render(<Toolbar {...props} />);
       });
-      const buttonByText = (text: string) =>
-        Array.from(container.querySelectorAll('button')).find((button) => button.textContent === text);
-      expect(buttonByText('Sync from Source')?.title).toContain('source Markdown file');
-      expect(buttonByText('Retranslate')?.title).toContain('API costs');
-      expect(buttonByText('Retranslate')?.disabled).toBe(false);
+      const buttonByLabel = (label: string) =>
+        container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+      expect(buttonByLabel('Sync from source')?.title).toContain('source Markdown file');
+      expect(buttonByLabel('Retranslate')?.title).toContain('API costs');
+      expect(buttonByLabel('Retranslate')?.disabled).toBe(false);
       expect(container.querySelector('.save-chip')).toBeNull();
       expect(container.textContent).not.toMatch(/\b(Unsaved|Saved)\b/);
+      expect(container.querySelector('.toolbar-actions')?.textContent).toBe('');
 
       await act(async () => {
         root?.render(<Toolbar {...props} readOnly />);
       });
-      expect(buttonByText('Retranslate')?.disabled).toBe(true);
-      expect(buttonByText('Sync from Source')?.disabled).toBe(true);
+      expect(buttonByLabel('Retranslate')?.disabled).toBe(true);
+      expect(buttonByLabel('Sync from source')?.disabled).toBe(true);
+      expect(buttonByLabel('More')?.disabled).toBe(false);
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('opens the More menu and exports either side as Markdown', async () => {
+    const { Toolbar } = await import('../../webview/src/components/Toolbar');
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    const exports: Array<'primary' | 'secondary'> = [];
+    const props = {
+      doc,
+      provider: null,
+      readOnly: true,
+      onSetLanguages: () => undefined,
+      onSyncFromMarkdown: () => undefined,
+      onRetranslateAll: () => undefined,
+      onExportMarkdown: (which: 'primary' | 'secondary') => exports.push(which),
+    };
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<Toolbar {...props} />);
+      });
+      const more = container.querySelector<HTMLButtonElement>('button[aria-label="More"]');
+      expect(more?.getAttribute('aria-haspopup')).toBe('menu');
+      expect(more?.getAttribute('aria-expanded')).toBe('false');
+
+      await act(async () => {
+        more?.click();
+      });
+      expect(more?.getAttribute('aria-expanded')).toBe('true');
+      const items = () =>
+        Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      expect(items().map((item) => item.textContent)).toEqual([
+        'Export source markdown',
+        'Export target markdown',
+      ]);
+
+      await act(async () => {
+        items()[0]?.click();
+      });
+      expect(exports).toEqual(['primary']);
+      expect(container.querySelector('[role="menu"]')).toBeNull();
+
+      await act(async () => {
+        more?.click();
+      });
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(container.querySelector('[role="menu"]')).toBeNull();
+      expect(document.activeElement).toBe(more);
+
+      await act(async () => {
+        more?.click();
+      });
+      await act(async () => {
+        items()[1]?.click();
+      });
+      expect(exports).toEqual(['primary', 'secondary']);
     } finally {
       await act(async () => {
         root?.unmount();
@@ -765,10 +831,10 @@ describe('webview React app', () => {
         window.dispatchEvent(new MessageEvent('message', { data: message }));
         await new Promise((resolve) => setTimeout(resolve, 60));
       });
-      const retranslateButton = Array.from(
-        container.querySelectorAll<HTMLButtonElement>('.toolbar-actions button'),
-      ).find((button) => button.textContent === 'Retranslate');
-      expect(retranslateButton).not.toBeUndefined();
+      const retranslateButton = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Retranslate"]',
+      );
+      expect(retranslateButton).not.toBeNull();
 
       await act(async () => {
         retranslateButton?.click();
