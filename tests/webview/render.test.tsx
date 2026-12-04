@@ -150,7 +150,7 @@ function initMessage(): InitMessage {
         timeoutMs: 30000,
       },
       translation: {
-        translateOnEdit: true,
+        autoTranslateOnEdit: true,
         debounceMs: 300,
         maxConcurrency: 4,
         contextBlocks: 2,

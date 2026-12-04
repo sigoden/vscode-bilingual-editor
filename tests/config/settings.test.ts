@@ -106,21 +106,21 @@ describe('settings persistence', () => {
     expect(readSettings().language).toEqual({ primaryLang: '', secondLang: '' });
   });
 
-  it('defaults translateOnEdit to true when unset', () => {
+  it('defaults autoTranslateOnEdit to true when unset', () => {
     getConfiguration.mockReturnValue({
       get: (_key: string, fallback: unknown) => fallback,
     });
 
-    expect(readSettings().translation.translateOnEdit).toBe(true);
+    expect(readSettings().translation.autoTranslateOnEdit).toBe(true);
   });
 
-  it('reads translateOnEdit from its own configuration key', () => {
+  it('reads autoTranslateOnEdit from its own configuration key', () => {
     getConfiguration.mockReturnValue({
       get: (key: string, fallback: unknown) =>
-        key === 'translation.translateOnEdit' ? false : fallback,
+        key === 'translation.autoTranslateOnEdit' ? false : fallback,
     });
 
-    expect(readSettings().translation.translateOnEdit).toBe(false);
+    expect(readSettings().translation.autoTranslateOnEdit).toBe(false);
   });
 
   it('normalizes stored language codes', () => {

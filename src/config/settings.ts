@@ -4,7 +4,7 @@ import { normalizeLangCode } from '../language/code';
 import { DEFAULT_IMPORT_DIRECTORY } from '../editor/importTargetPath';
 
 export interface TranslationSettings {
-  translateOnEdit: boolean;
+  autoTranslateOnEdit: boolean;
   debounceMs: number;
   maxConcurrency: number;
   contextBlocks: number;
@@ -65,7 +65,7 @@ export function readSettings(): AllSettings {
       timeoutMs: config.get<number>('provider.timeoutMs', 30000),
     },
     translation: {
-      translateOnEdit: config.get<boolean>('translation.translateOnEdit', true),
+      autoTranslateOnEdit: config.get<boolean>('translation.autoTranslateOnEdit', true),
       debounceMs: config.get<number>('translation.debounceMs', 300),
       maxConcurrency: config.get<number>('translation.maxConcurrency', 4),
       contextBlocks: config.get<number>('translation.contextBlocks', 2),

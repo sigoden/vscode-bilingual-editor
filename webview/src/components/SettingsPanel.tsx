@@ -328,10 +328,11 @@ export function SettingsPanel() {
           <label className="checkbox-field">
             <input
               type="checkbox"
-              checked={translation.translateOnEdit}
-              onChange={(event) => updateTranslation({ translateOnEdit: event.target.checked })}
+              checked={translation.autoTranslateOnEdit}
+              title="After you stop typing, the matching block on the other side is translated after the debounce delay. Importing and Markdown sync never trigger it."
+              onChange={(event) => updateTranslation({ autoTranslateOnEdit: event.target.checked })}
             />
-            <span>Translate the other pane after I edit a block</span>
+            <span>Automatically translate edited blocks after a short pause</span>
           </label>
           <label className="checkbox-field">
             <input type="checkbox" checked={showBadges} onChange={(event) => setShowBadges(event.target.checked)} />

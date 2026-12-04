@@ -1007,7 +1007,7 @@ export class DocumentSession implements vscode.Disposable {
     this.post(webview, { type: 'ack', docRevision: this.docRevision } satisfies AckMessage);
     this.broadcastStatuses();
 
-    if (this.settings.translation.translateOnEdit) {
+    if (this.settings.translation.autoTranslateOnEdit) {
       // Every cell of an edited table row maps to the same translation unit;
       // scheduling it once avoids duplicate queue tasks and passthrough writes.
       const scheduled = new Set<string>();

@@ -3,10 +3,10 @@ import { diffFields, isEmptyPatch } from '../../webview/src/components/settingsD
 
 describe('settings diff', () => {
   it('returns only fields that changed', () => {
-    const initial = { translateOnEdit: true, debounceMs: 300, retryCount: 2 };
-    const current = { translateOnEdit: false, debounceMs: 300, retryCount: 3 };
+    const initial = { autoTranslateOnEdit: true, debounceMs: 300, retryCount: 2 };
+    const current = { autoTranslateOnEdit: false, debounceMs: 300, retryCount: 3 };
 
-    expect(diffFields(initial, current)).toEqual({ translateOnEdit: false, retryCount: 3 });
+    expect(diffFields(initial, current)).toEqual({ autoTranslateOnEdit: false, retryCount: 3 });
   });
 
   it('returns an empty patch when nothing changed', () => {
@@ -28,9 +28,9 @@ describe('settings diff', () => {
   });
 
   it('treats false and zero as real changes', () => {
-    const initial = { translateOnEdit: true, retryCount: 2 };
-    const current = { translateOnEdit: false, retryCount: 0 };
+    const initial = { autoTranslateOnEdit: true, retryCount: 2 };
+    const current = { autoTranslateOnEdit: false, retryCount: 0 };
 
-    expect(diffFields(initial, current)).toEqual({ translateOnEdit: false, retryCount: 0 });
+    expect(diffFields(initial, current)).toEqual({ autoTranslateOnEdit: false, retryCount: 0 });
   });
 });

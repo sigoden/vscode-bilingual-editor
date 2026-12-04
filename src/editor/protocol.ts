@@ -11,7 +11,7 @@ import type { ProviderConfig, ProviderKind } from '../translation/translator';
 export type ProviderForm = ProviderConfig;
 
 export interface TranslationSettingsView {
-  translateOnEdit: boolean;
+  autoTranslateOnEdit: boolean;
   debounceMs: number;
   maxConcurrency: number;
   contextBlocks: number;
