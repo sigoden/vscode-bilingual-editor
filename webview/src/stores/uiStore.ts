@@ -20,7 +20,6 @@ interface UiState {
   confirm: ConfirmRequest | null;
   hoveredBlockId: string | null;
   activeBlockId: string | null;
-  selectedBlock: { blockId: string; lang: string } | null;
   scrollRequest: ScrollRequest | null;
   dismissedBanners: Record<string, boolean>;
   openSettings: () => void;
@@ -29,7 +28,6 @@ interface UiState {
   resolveConfirm: (value: boolean) => void;
   setHoveredBlock: (blockId: string | null) => void;
   setActiveBlock: (blockId: string | null) => void;
-  setSelectedBlock: (block: { blockId: string; lang: string } | null) => void;
   requestScroll: (anchor: ScrollAnchor, fromLang: string) => void;
   dismissBanner: (id: string) => void;
 }
@@ -39,15 +37,17 @@ export const useUiStore = create<UiState>((set, get) => ({
   confirm: null,
   hoveredBlockId: null,
   activeBlockId: null,
-  selectedBlock: null,
   scrollRequest: null,
   dismissedBanners: getSavedState<SavedViewState>()?.dismissedBanners ?? {},
   openSettings: () => set({ settingsOpen: true }),
   closeSettings: () => set({ settingsOpen: false }),
-  requestConfirm: (request) =>
-    new Promise<boolean>((resolve) => {
+  requestConfirm: (request) => {
+    // A replacement prompt cancels the previous one instead of stranding its promise.
+    get().confirm?.resolve(false);
+    return new Promise<boolean>((resolve) => {
       set({ confirm: { ...request, resolve } });
-    }),
+    });
+  },
   resolveConfirm: (value) => {
     const confirm = get().confirm;
     if (confirm) {
@@ -57,7 +57,6 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   setHoveredBlock: (blockId) => set({ hoveredBlockId: blockId }),
   setActiveBlock: (blockId) => set({ activeBlockId: blockId }),
-  setSelectedBlock: (block) => set({ selectedBlock: block }),
   requestScroll: (anchor, fromLang) =>
     set((state) => ({
       scrollRequest: {

@@ -111,6 +111,54 @@ describe('persistence', () => {
     persistence.dispose();
   });
 
+  it('never writes an invalid model over a valid document', async () => {
+    const initial = modelWith('One', 'Two', 'Three');
+    const document = new FakeDocument(serializeDocument(initial));
+    state.document = document;
+    const original = document.getText();
+    const rejected: string[] = [];
+    let model = initial;
+    const persistence = new Persistence(
+      document as unknown as vscode.TextDocument,
+      () => serializeDocument(model),
+      { onRejected: (message) => rejected.push(message) },
+    );
+
+    model = documentWith([
+      paragraph('b_one', { en: slot('One') }),
+      paragraph('b_one', { en: slot('Two') }),
+    ]);
+    persistence.schedule();
+    await persistence.flush();
+
+    expect(rejected).toHaveLength(1);
+    expect(document.getText()).toBe(original);
+    persistence.dispose();
+  });
+
+  it('suspends writes until the document is valid again', async () => {
+    const initial = modelWith('One', 'Two', 'Three');
+    const document = new FakeDocument(serializeDocument(initial));
+    state.document = document;
+    const original = document.getText();
+    let model = initial;
+    const persistence = new Persistence(document as unknown as vscode.TextDocument, () =>
+      serializeDocument(model),
+    );
+
+    persistence.setSuspended(true);
+    model = modelWith('One!', 'Two', 'Three');
+    persistence.schedule();
+    await persistence.flush();
+    expect(document.getText()).toBe(original);
+
+    persistence.setSuspended(false);
+    persistence.schedule();
+    await persistence.flush();
+    expect(paragraphText(document, 0)).toBe('One!');
+    persistence.dispose();
+  });
+
   it('restores a forced snapshot without recording history', async () => {
     const initial = modelWith('One', 'Two', 'Three');
     const document = new FakeDocument(serializeDocument(initial).replace(/\n/g, '\r\n'));

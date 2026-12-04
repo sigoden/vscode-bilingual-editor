@@ -1,4 +1,5 @@
-const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/;
+export const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/;
+export const LANGUAGE_TAG_SOURCE = LANGUAGE_TAG.source;
 const SCRIPT_TAG = /^[A-Za-z]{4}$/;
 const REGION_TAG = /^[A-Za-z]{2}$/;
 const NUMERIC_REGION_TAG = /^\d{3}$/;

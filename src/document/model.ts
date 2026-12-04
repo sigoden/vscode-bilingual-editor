@@ -146,17 +146,6 @@ export function isContainerBlock(node: BlockNode): node is ContainerBlock {
   return (CONTAINER_TYPES as readonly string[]).includes(node.type);
 }
 
-export function slotFor(
-  leaf: LeafBlock,
-  lang: LangCode,
-): LangSlot | undefined {
-  return leaf.langs[lang];
-}
-
-export function contentFor(leaf: LeafBlock, lang: LangCode): InlineNode[] {
-  return leaf.langs[lang]?.content ?? [];
-}
-
 export function codeTextFor(code: CodeBlock, lang: LangCode): string {
   return code.langs[lang]?.text ?? '';
 }
@@ -166,10 +155,6 @@ export function otherLang(
   lang: LangCode,
 ): LangCode {
   return lang === doc.meta.primaryLang ? doc.meta.secondaryLang : doc.meta.primaryLang;
-}
-
-export function emptySlot(origin: SlotOrigin = 'import'): LangSlot {
-  return { content: [], revision: 1, origin, derivedFrom: null };
 }
 
 export function inlineToPlainText(nodes: InlineNode[]): string {
@@ -203,8 +188,4 @@ export function plainTextToInline(text: string): InlineNode[] {
     }
   });
   return result;
-}
-
-export function textSlot(text: string, origin: SlotOrigin = 'import'): TextSlot {
-  return { text, revision: 1, origin, derivedFrom: null };
 }

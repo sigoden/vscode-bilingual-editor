@@ -63,7 +63,7 @@ describe('markdown import', () => {
 });
 
 describe('markdown export', () => {
-  const doc = markdownToDocument(markdown, { lang: 'en', now: '2026-01-01T00:00:00.000Z' });
+  const doc = markdownToDocument(markdown, { lang: 'en', secondaryLang: 'zh-CN', now: '2026-01-01T00:00:00.000Z' });
 
   it('is deterministic and preserves structure', () => {
     const first = documentToMarkdown(doc, 'en');
@@ -94,14 +94,14 @@ describe('markdown export', () => {
 
 describe('json round trip', () => {
   it('model -> json -> model is exact', () => {
-    const doc = markdownToDocument(markdown, { lang: 'en' });
+    const doc = markdownToDocument(markdown, { lang: 'en', secondaryLang: 'zh-CN' });
     const json = serializeDocument(doc);
     const parsed = parseText(json);
     expect(serializeDocument(parsed)).toBe(json);
   });
 
   it('preserves end-of-line metadata', () => {
-    const doc = markdownToDocument('---\r\nname: demo\r\n---\r\n\r\nBody\r\n', { lang: 'en' });
+    const doc = markdownToDocument('---\r\nname: demo\r\n---\r\n\r\nBody\r\n', { lang: 'en', secondaryLang: 'zh-CN' });
     const json = serializeDocument(doc);
     const parsed = parseText(json);
     expect(parsed.meta.eol).toBe('crlf');
@@ -112,7 +112,7 @@ describe('json round trip', () => {
 
 describe('markdown formatting preservation', () => {
   function roundTrip(markdown: string): string {
-    return documentToMarkdown(markdownToDocument(markdown, { lang: 'en' }), 'en');
+    return documentToMarkdown(markdownToDocument(markdown, { lang: 'en', secondaryLang: 'zh-CN' }), 'en');
   }
 
   it('keeps irregular blank lines inside and between list items', () => {
@@ -151,7 +151,7 @@ describe('markdown formatting preservation', () => {
 
   it('keeps the frontmatter visible and translatable', () => {
     const source = '---\nname: demo\ndescription: hello\n---\n\nBody\n';
-    const doc = markdownToDocument(source, { lang: 'en' });
+    const doc = markdownToDocument(source, { lang: 'en', secondaryLang: 'zh-CN' });
     expect(doc.meta).not.toHaveProperty('frontmatter');
     const frontmatter = doc.blocks[0];
     expect(frontmatter?.type).toBe('paragraph');
@@ -180,7 +180,7 @@ describe('markdown formatting preservation', () => {
       '2. Get the cached path:',
       '',
     ].join('\r\n');
-    const doc = markdownToDocument(source, { lang: 'en' });
+    const doc = markdownToDocument(source, { lang: 'en', secondaryLang: 'zh-CN' });
     expect(doc.meta.eol).toBe('crlf');
     expect(doc.blocks[0]?.type).toBe('paragraph');
     expect(doc.blocks.map((block) => block.type)).toContain('orderedList');
@@ -213,7 +213,7 @@ describe('markdown formatting preservation', () => {
   });
 
   it('leaves unterminated frontmatter to the Markdown parser', () => {
-    const doc = markdownToDocument('---\nname: demo\nBody\n', { lang: 'en' });
+    const doc = markdownToDocument('---\nname: demo\nBody\n', { lang: 'en', secondaryLang: 'zh-CN' });
     expect(doc.meta).not.toHaveProperty('frontmatter');
     expect(doc.blocks[0]?.type).toBe('horizontalRule');
   });

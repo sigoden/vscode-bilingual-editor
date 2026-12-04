@@ -1,6 +1,5 @@
 import type { TranslationRequest } from './translator';
 
-export const PROMPT_VERSION = 2;
 
 export const SYSTEM_PROMPT = `You are a precise translation engine embedded in a bilingual document editor.
 

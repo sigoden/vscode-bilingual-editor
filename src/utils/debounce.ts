@@ -18,10 +18,6 @@ export class Debouncer {
     }, this.delayMs);
   }
 
-  get hasPending(): boolean {
-    return this.pending;
-  }
-
   async flush(): Promise<void> {
     if (this.timer) {
       clearTimeout(this.timer);
@@ -32,6 +28,13 @@ export class Debouncer {
     }
     this.pending = false;
     await this.run();
+  }
+
+  /** Cancels a scheduled run without executing it. */
+  consume(): boolean {
+    const wasPending = this.pending;
+    this.cancel();
+    return wasPending;
   }
 
   cancel(): void {
@@ -45,8 +48,4 @@ export class Debouncer {
   dispose(): void {
     this.cancel();
   }
-}
-
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

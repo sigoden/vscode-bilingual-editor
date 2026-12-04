@@ -2,7 +2,6 @@ import type { BilingualDocument } from './model';
 import { createBlockId, ensureUniqueIds } from './ids';
 import { normalizeUnknownBlocks, parseDocument, safeParseDocument } from './schema';
 import { checkInvariants } from './invariants';
-import { serializeDocument } from './serialize';
 
 export class UnsupportedVersionError extends Error {
   constructor(public readonly version: unknown) {
@@ -18,15 +17,6 @@ export class InvalidDocumentError extends Error {
   }
 }
 
-export type MigrationStep = (raw: Record<string, unknown>) => Record<string, unknown>;
-
-/**
- * Ordered migration steps. Each step receives the raw object at version N and
- * returns the object at version N + 1. Version 1 is the initial format, so the
- * chain is empty today.
- */
-export const MIGRATIONS: Record<number, MigrationStep> = {};
-
 export function migrate(raw: unknown): BilingualDocument {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new InvalidDocumentError('Document root must be an object.');
@@ -40,16 +30,7 @@ export function migrate(raw: unknown): BilingualDocument {
     throw new UnsupportedVersionError(version);
   }
 
-  let current = record;
-  for (let from = version; from < 1; from += 1) {
-    const step = MIGRATIONS[from];
-    if (!step) {
-      throw new InvalidDocumentError(`No migration registered from version ${from}.`);
-    }
-    current = step(current);
-    current.version = from + 1;
-  }
-
+  const current = record;
   current.blocks = normalizeUnknownBlocks(current.blocks);
   const parsed = parseDocument(current);
   if (parsed.meta.primaryLang === parsed.meta.secondaryLang) {
@@ -139,13 +120,4 @@ export function createStarterDocument(
     },
   });
   return doc;
-}
-
-export function touchDocument(doc: BilingualDocument, now = new Date().toISOString()): BilingualDocument {
-  doc.meta.updatedAt = now;
-  return doc;
-}
-
-export function documentToText(doc: BilingualDocument): string {
-  return serializeDocument(touchDocument(doc));
 }

@@ -179,11 +179,6 @@ button:focus-visible {
   border-left: 3px solid var(--vscode-editorError-foreground, #f14c4c);
 }
 
-.banner-info {
-  background: var(--vscode-inputValidation-infoBackground, rgba(55, 148, 255, 0.12));
-  border-left: 3px solid var(--vscode-editorInfo-foreground, #3794ff);
-}
-
 .banner-message {
   flex: 1;
 }

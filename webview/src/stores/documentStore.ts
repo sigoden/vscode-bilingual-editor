@@ -1,37 +1,26 @@
 import { create } from 'zustand';
 import type { BlockNode, BlockStatus, BilingualDocument, TranslationErrorCode } from '../../../src/document/model';
 import type {
-  AckMessage,
-  BlockUpdateMessage,
-  ConfigMessage,
   HostMessage,
   InitMessage,
-  InvalidMessage,
   ProviderState,
   QueueState,
   SettingsView,
-  StateMessage,
-  StatusMessage,
-  StateReason,
 } from '../bridge/messages';
 
 export interface RebuildSignal {
   seq: number;
-  reason: StateReason;
   skipLang?: string;
-  focus?: { blockId: string; offset: number };
 }
 
 export interface PatchSignal {
   seq: number;
   blocks: BlockNode[];
   langs: string[];
-  reason: BlockUpdateMessage['reason'];
 }
 
 interface DocumentState {
   document: BilingualDocument | null;
-  fileName: string;
   docRevision: number;
   statuses: Record<string, BlockStatus>;
   errors: Record<string, TranslationErrorCode>;
@@ -48,7 +37,6 @@ interface DocumentState {
   patch: PatchSignal;
   toast: { level: 'info' | 'warning' | 'error'; message: string } | null;
   testResult: { ok: boolean; message: string } | null;
-  configVersion: number;
   applyHostMessage: (message: HostMessage) => void;
   bumpRevision: () => number;
   setToast: (toast: DocumentState['toast']) => void;
@@ -74,7 +62,6 @@ function replaceBlocks(blocks: BlockNode[], updates: BlockNode[]): BlockNode[] {
 function baseFromInit(message: InitMessage): Partial<DocumentState> {
   return {
     document: message.document,
-    fileName: message.fileName,
     docRevision: message.docRevision,
     statuses: message.statuses,
     errors: message.errors,
@@ -92,7 +79,6 @@ function baseFromInit(message: InitMessage): Partial<DocumentState> {
 
 export const useDocumentStore = create<DocumentState>((set, get) => ({
   document: null,
-  fileName: '',
   docRevision: 1,
   statuses: {},
   errors: {},
@@ -105,11 +91,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   readOnlyReason: undefined,
   canRevert: false,
   canUndo: false,
-  rebuild: { seq: 0, reason: 'init' },
-  patch: { seq: 0, blocks: [], langs: [], reason: 'remote' },
+  rebuild: { seq: 0 },
+  patch: { seq: 0, blocks: [], langs: [] },
   toast: null,
   testResult: null,
-  configVersion: 0,
 
   applyHostMessage: (message) => {
     switch (message.type) {
@@ -117,15 +102,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         const current = get();
         set({
           ...baseFromInit(message),
-          rebuild: {
-            seq: current.rebuild.seq + 1,
-            reason: 'init',
-          },
+          rebuild: { seq: current.rebuild.seq + 1 },
         });
         return;
       }
       case 'state': {
-        const state = message as StateMessage;
+        const state = message;
         const current = get();
         set({
           document: state.document,
@@ -143,15 +125,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           queue: state.queue,
           rebuild: {
             seq: current.rebuild.seq + 1,
-            reason: state.reason,
             ...(state.skipLang ? { skipLang: state.skipLang } : {}),
-            ...(state.focus ? { focus: state.focus } : {}),
           },
         });
         return;
       }
       case 'blockUpdate': {
-        const update = message as BlockUpdateMessage;
+        const update = message;
         const current = get();
         const document = current.document
           ? { ...current.document, blocks: replaceBlocks(current.document.blocks, update.blocks) }
@@ -165,19 +145,17 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
             seq: current.patch.seq + 1,
             blocks: update.blocks,
             langs: update.langs,
-            reason: update.reason,
           },
         });
         return;
       }
       case 'ack': {
-        const ack = message as AckMessage;
         const current = get();
-        set({ docRevision: Math.max(current.docRevision, ack.docRevision) });
+        set({ docRevision: Math.max(current.docRevision, message.docRevision) });
         return;
       }
       case 'status': {
-        const status = message as StatusMessage;
+        const status = message;
         set({
           statuses: status.statuses,
           errors: status.errors,
@@ -188,16 +166,11 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         return;
       }
       case 'config': {
-        const config = message as ConfigMessage;
-        set({
-          settings: config.settings,
-          provider: config.provider,
-          configVersion: get().configVersion + 1,
-        });
+        set({ settings: message.settings, provider: message.provider });
         return;
       }
       case 'invalid': {
-        const invalid = message as InvalidMessage;
+        const invalid = message;
         set({
           invalid: invalid.invalid,
           readOnly: invalid.invalid,

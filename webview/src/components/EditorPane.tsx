@@ -6,9 +6,9 @@ import { postMessage } from '../bridge/messages';
 import { useDocumentStore } from '../stores/documentStore';
 import { useUiStore } from '../stores/uiStore';
 import { createExtensions } from '../editor/extensions';
+import type { BlockHighlightState } from '../editor/blockHighlight';
 import type { PMDocument } from '../editor/schema';
 import {
-  blocksToLogical,
   editorContentFromModel,
   logicalFromPmDocument,
   revisionMapFromBlocks,
@@ -53,10 +53,47 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
   const lastPatchSeq = useRef(-1);
   const programmaticScrollUntil = useRef(0);
   const savedStateApplied = useRef(false);
+  const highlight = useRef<BlockHighlightState>({ hovered: null, active: null });
   const langRef = useRef(lang);
   const docRef = useRef(doc);
   langRef.current = lang;
   docRef.current = doc;
+  const timers = useRef<number[]>([]);
+  const frames = useRef<number[]>([]);
+  const mounted = useRef(true);
+
+  const later = useCallback((run: () => void, delay = 0) => {
+    timers.current.push(
+      window.setTimeout(() => {
+        if (mounted.current) {
+          run();
+        }
+      }, delay),
+    );
+  }, []);
+
+  const frame = useCallback((run: () => void) => {
+    frames.current.push(
+      requestAnimationFrame(() => {
+        if (mounted.current) {
+          run();
+        }
+      }),
+    );
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      for (const timer of timers.current) {
+        window.clearTimeout(timer);
+      }
+      for (const handle of frames.current) {
+        cancelAnimationFrame(handle);
+      }
+    };
+  }, []);
 
   const refreshSnapshot = useCallback((editor: Editor, blocks?: BlockNode[]) => {
     lastLogical.current = logicalFromPmDocument(editor.getJSON() as unknown as PMDocument);
@@ -101,6 +138,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
     {
       extensions: createExtensions(
         side === 'primary' ? `Start writing in ${lang}…` : `Start writing in ${lang}, or wait for translation…`,
+        highlight.current,
       ),
       content: editorContentFromModel(doc, lang),
       editable: !readOnly,
@@ -136,7 +174,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
           },
           compositionend: () => {
             composing.current = false;
-            window.setTimeout(() => {
+            later(() => {
               if (pendingCompositionUpdate.current) {
                 pendingCompositionUpdate.current = false;
                 sendUpdate();
@@ -165,7 +203,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
           postMessage({ type: 'focusBlock', unitId: selection.blockId, targetLang });
         }
       },
-      onUpdate: ({ editor: current, transaction }) => {
+      onUpdate: ({ transaction }) => {
         if (transaction.getMeta('bilingualRemote') || applyingRemote.current) {
           return;
         }
@@ -186,12 +224,11 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
 
   useEffect(() => {
     if (editor) {
-      lastLogical.current = blocksToLogical(doc.blocks, lang);
-      revisionMap.current = revisionMapFromBlocks(doc.blocks, lang);
+      refreshSnapshot(editor, doc.blocks);
     }
     // Initial snapshot only. Later updates are driven by host signals.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor]);
+  }, [editor, refreshSnapshot]);
 
   const rebuildEditor = useCallback(
     (skipLang?: string) => {
@@ -208,12 +245,11 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
       } finally {
         applyingRemote.current = false;
       }
-      lastLogical.current = blocksToLogical(docRef.current.blocks, langRef.current);
-      revisionMap.current = revisionMapFromBlocks(docRef.current.blocks, langRef.current);
+      refreshSnapshot(current, docRef.current.blocks);
       if (wasFocused) {
         restoreSelection(current, selection);
       }
-      requestAnimationFrame(() => {
+      frame(() => {
         restoreScroll(current, scroll);
         if (!savedStateApplied.current) {
           savedStateApplied.current = true;
@@ -225,7 +261,7 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
         }
       });
     },
-    [],
+    [frame, refreshSnapshot],
   );
 
   const applyLatestPatch = useCallback(() => {
@@ -249,17 +285,24 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
     const scroll = captureScroll(current);
     const wasFocused = current.isFocused;
     applyingRemote.current = true;
+    let appliedIds: string[];
     try {
-      applyRemoteBlocks(current, state.patch.blocks, langRef.current);
+      appliedIds = applyRemoteBlocks(current, state.patch.blocks, langRef.current);
     } finally {
       applyingRemote.current = false;
     }
     if (wasFocused) {
       restoreSelection(current, selection);
     }
-    requestAnimationFrame(() => restoreScroll(current, scroll));
-    refreshSnapshot(current, state.patch.blocks);
-  }, [refreshSnapshot]);
+    frame(() => restoreScroll(current, scroll));
+    if (appliedIds.length === state.patch.blocks.length) {
+      refreshSnapshot(current, state.patch.blocks);
+    } else {
+      // A block that cannot be patched means this pane's structure is stale.
+      // Rebuild from the authoritative document instead of advancing its revision.
+      rebuildEditor();
+    }
+  }, [frame, rebuildEditor, refreshSnapshot]);
 
   useEffect(() => {
     const current = editorRef.current;
@@ -326,14 +369,13 @@ export function EditorPane({ side, lang, doc, readOnly, statuses, errors, showBa
     if (!editor) {
       return;
     }
-    const root = editor.view.dom;
-    const elements = root.querySelectorAll<HTMLElement>('[data-block-id]');
-    elements.forEach((element) => {
-      const id = element.getAttribute('data-block-id');
-      element.classList.toggle('block-hovered', hoveredBlockId !== null && id === hoveredBlockId);
-      element.classList.toggle('block-active', activeBlockId !== null && id === activeBlockId);
-    });
-  }, [editor, hoveredBlockId, activeBlockId, patch.seq]);
+    if (highlight.current.hovered === hoveredBlockId && highlight.current.active === activeBlockId) {
+      return;
+    }
+    highlight.current.hovered = hoveredBlockId;
+    highlight.current.active = activeBlockId;
+    editor.view.dispatch(editor.state.tr);
+  }, [editor, hoveredBlockId, activeBlockId]);
 
   return (
     <section className={`pane pane-${side}`} aria-label={`${lang} pane`}>

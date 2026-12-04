@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { Editor } from '@tiptap/core';
@@ -38,14 +38,9 @@ beforeAll(() => {
   }
 });
 
-afterAll(() => {
-  vi.restoreAllMocks();
-});
-
 function initMessage(): InitMessage {
   return {
     type: 'init',
-    fileName: 'smoke.bilingual.json',
     document: {
       version: 1,
       meta: {
@@ -189,6 +184,10 @@ function actionEditor(blockId: string): Editor {
   } as unknown as Editor;
 }
 
+beforeEach(() => {
+  posted.length = 0;
+});
+
 describe('webview React app', () => {
   it('mounts both panes and renders the initial document', async () => {
     const { App } = await import('../../webview/src/App');
@@ -209,10 +208,11 @@ describe('webview React app', () => {
     });
 
     expect(errors).toEqual([]);
-    expect(container.querySelector('.toolbar-title')).toBeNull();
-    expect(container.textContent).not.toContain('smoke.bilingual.json');
-    expect(container.textContent).not.toContain('Primary');
-    expect(container.textContent).not.toContain('Secondary');
+    expect(container.querySelector('input[aria-label="Primary language"]')).not.toBeNull();
+    expect(container.querySelector('input[aria-label="Secondary language"]')).not.toBeNull();
+    expect(container.textContent).toContain('Retranslate');
+    expect(container.textContent).toContain('Sync from Source');
+    expect(container.textContent).toContain('Settings');
     expect(container.textContent).toContain('Hello from the webview smoke test.');
     expect(container.textContent).toContain('Cell A');
     expect(container.textContent).toContain('Added row A');
@@ -283,10 +283,17 @@ describe('webview React app', () => {
     expect(errors).toEqual([]);
     expect(container.textContent).toContain('你好，来自 Webview 测试。');
     expect(container.textContent).toContain('单元格 A');
-
-    expect(
-      container.querySelector('button[aria-label="Swap primary and secondary languages"]'),
-    ).toBeNull();
+    const paneIds = Array.from(container.querySelectorAll('.pane')).map((pane) =>
+      Array.from(pane.querySelectorAll('[data-block-id]')).map((node) =>
+        node.getAttribute('data-block-id'),
+      ),
+    );
+    expect(paneIds).toHaveLength(2);
+    expect(paneIds[0]).toEqual(paneIds[1]);
+    expect(paneIds[0]).toContain('b_cell_b');
+    expect(paneIds[0]).toContain('b_code');
+    expect(paneIds[0]).toContain('b_image');
+    expect(paneIds[0]).toContain('b_raw');
 
     await act(async () => {
       root?.unmount();
@@ -382,7 +389,7 @@ describe('webview React app', () => {
       });
       const items = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item'));
       expect(items.map((item) => item.textContent)).toEqual(['Retranslate', 'Sync to Source']);
-      expect(items[0]?.title).toBe('Regenerate the translation of this block from the left pane');
+      expect(items[0]?.title).toBe('Regenerate the translation of this block from the clicked pane');
       expect(items[1]?.title).toBe('Sync the translated text back to the source document');
       expect(items[0]?.disabled).toBe(false);
       expect(items[1]?.disabled).toBe(false);
@@ -528,19 +535,6 @@ describe('webview React app', () => {
       const emptyDoc = documentWith([
         paragraph('b_one', { en: slot('English'), 'zh-CN': slot('') }),
       ]);
-      await act(async () => {
-        root?.render(
-          <BlockAction
-            editor={actionEditor('b_one')}
-            doc={emptyDoc}
-            lang="zh-CN"
-            activeBlockId="b_one"
-            composing={false}
-            readOnly={false}
-          />,
-        );
-      });
-
       // With an empty secondary slot, only Retranslate is available.
       await act(async () => {
         root?.render(

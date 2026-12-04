@@ -7,7 +7,8 @@ import type {
   LeafBlock,
 } from '../document/model';
 import { inlineToPlainText, isLeafBlock } from '../document/model';
-import { walkBlocks } from '../document/ids';
+import { collectUnitDescriptors } from '../document/units';
+import { findBlock, walkBlocks } from '../document/ids';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
 import { fromMarkdownInline, phrasingToInline } from '../document/inline/fromMarkdown';
 import { markdownProcessor } from '../document/inline/toMarkdown';
@@ -27,17 +28,6 @@ export interface UnitSnapshot {
 
 export function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 16);
-}
-
-export function tableCells(table: BlockNode): LeafBlock[] {
-  if (table.type !== 'table') {
-    return [];
-  }
-  const cells: LeafBlock[] = [];
-  for (const row of table.children) {
-    cells.push(...tableRowCells(row));
-  }
-  return cells;
 }
 
 function tableRowCells(row: BlockNode | undefined): LeafBlock[] {
@@ -95,99 +85,29 @@ export function tableHeaderMarkdown(
 }
 
 export function collectUnits(model: BilingualDocument): TranslationUnit[] {
-  const units: TranslationUnit[] = [];
-  let order = 0;
-
-  const visit = (nodes: BlockNode[]) => {
-    for (const node of nodes) {
-      if (node.type === 'table') {
-        const headerBlockIds = tableRowCells(
-          node.children.find((row) => row.type === 'tableRow'),
-        ).map((cell) => cell.id);
-        let rowIndex = 0;
-        for (const row of node.children) {
-          if (row.type !== 'tableRow') {
-            continue;
-          }
-          const cellIds = tableRowCells(row).map((cell) => cell.id);
-          if (cellIds.length > 0) {
-            units.push({
-              id: row.id,
-              kind: 'table-row',
-              blockIds: cellIds,
-              blockType: 'tableRow',
-              order: order++,
-              table: { rowIndex, isHeader: rowIndex === 0, headerBlockIds: [...headerBlockIds] },
-            });
-          }
-          rowIndex += 1;
-        }
-        continue;
-      }
-      if (node.type === 'codeBlock') {
-        units.push({
-          id: node.id,
-          kind: 'code-block',
-          blockIds: [node.id],
-          blockType: 'codeBlock',
-          attrs: node.attrs,
-          order: order++,
-        });
-        continue;
-      }
-      if (node.type === 'image') {
-        if (Object.keys(node.alt).length > 0) {
-          units.push({
-            id: node.id,
-            kind: 'image-alt',
-            blockIds: [node.id],
-            blockType: 'image',
-            attrs: node.attrs,
-            order: order++,
-          });
-        }
-        continue;
-      }
-      if (isLeafBlock(node)) {
-        units.push({
-          id: node.id,
-          kind: 'leaf',
-          blockIds: [node.id],
-          blockType: node.type,
-          attrs: node.attrs,
-          order: order++,
-        });
-        continue;
-      }
-      if ('children' in node) {
-        visit(node.children);
-      }
-    }
-  };
-
-  visit(model.blocks);
-  return units;
+  return collectUnitDescriptors(model.blocks).map((descriptor, order) => ({
+    ...descriptor,
+    order,
+  }));
 }
 
 function findNode(model: BilingualDocument, id: string): BlockNode | undefined {
-  let found: BlockNode | undefined;
-  walkBlocks(model.blocks, (node) => {
-    if (node.id === id) {
-      found = node;
-    }
-  });
-  return found;
+  return findBlock(model.blocks, id);
 }
 
-export function findUnit(model: BilingualDocument, unitId: string): TranslationUnit | undefined {
-  return collectUnits(model).find((unit) => unit.id === unitId);
+export function findUnit(
+  model: BilingualDocument,
+  unitId: string,
+  units: TranslationUnit[] = collectUnits(model),
+): TranslationUnit | undefined {
+  return units.find((unit) => unit.id === unitId);
 }
 
 function escapeTableCell(value: string): string {
   return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
-export function tableToMarkdown(model: BilingualDocument, table: BlockNode, lang: LangCode): string {
+export function tableToMarkdown(table: BlockNode, lang: LangCode): string {
   if (table.type !== 'table') {
     return '';
   }
@@ -362,7 +282,7 @@ export function unitSourceText(
     if (!table || table.type !== 'table') {
       return null;
     }
-    return tableToMarkdown(model, table, lang);
+    return tableToMarkdown(table, lang);
   }
   if (unit.kind === 'table-row') {
     const row = findNode(model, unit.id);

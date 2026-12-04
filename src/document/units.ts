@@ -1,0 +1,128 @@
+import type {
+  BlockNode,
+  BlockType,
+  LangCode,
+  LangSlot,
+  TextSlot,
+} from './model';
+import { isLeafBlock } from './model';
+
+export type UnitKind = 'leaf' | 'table-row' | 'image-alt' | 'code-block';
+
+/** Structural description of one translatable unit, shared by host and webview. */
+export interface UnitDescriptor {
+  id: string;
+  kind: UnitKind;
+  blockIds: string[];
+  blockType: BlockType;
+  attrs?: Record<string, unknown>;
+  table?: { rowIndex: number; isHeader: boolean; headerBlockIds: string[] };
+}
+
+function tableRowCells(row: BlockNode | undefined): BlockNode[] {
+  if (!row || row.type !== 'tableRow') {
+    return [];
+  }
+  return row.children.filter((cell) => cell.type === 'tableCell');
+}
+
+/**
+ * Enumerates translatable units in document order. A table is represented by
+ * its rows, and a row with no cells is not a unit. Image alts require a source
+ * slot to exist, matching the translation queue's own rule.
+ */
+export function collectUnitDescriptors(blocks: BlockNode[]): UnitDescriptor[] {
+  const units: UnitDescriptor[] = [];
+  const visit = (nodes: BlockNode[]) => {
+    for (const node of nodes) {
+      if (node.type === 'table') {
+        const headerBlockIds = tableRowCells(
+          node.children.find((row) => row.type === 'tableRow'),
+        ).map((cell) => cell.id);
+        let rowIndex = 0;
+        for (const row of node.children) {
+          if (row.type !== 'tableRow') {
+            continue;
+          }
+          const blockIds = tableRowCells(row).map((cell) => cell.id);
+          if (blockIds.length > 0) {
+            units.push({
+              id: row.id,
+              kind: 'table-row',
+              blockIds,
+              blockType: 'tableRow',
+              table: { rowIndex, isHeader: rowIndex === 0, headerBlockIds: [...headerBlockIds] },
+            });
+          }
+          rowIndex += 1;
+        }
+        continue;
+      }
+      if (node.type === 'codeBlock') {
+        units.push({ id: node.id, kind: 'code-block', blockIds: [node.id], blockType: 'codeBlock', attrs: node.attrs });
+        continue;
+      }
+      if (node.type === 'image') {
+        if (Object.keys(node.alt).length > 0) {
+          units.push({ id: node.id, kind: 'image-alt', blockIds: [node.id], blockType: 'image', attrs: node.attrs });
+        }
+        continue;
+      }
+      if (isLeafBlock(node)) {
+        units.push({ id: node.id, kind: 'leaf', blockIds: [node.id], blockType: node.type, attrs: node.attrs });
+        continue;
+      }
+      if ('children' in node) {
+        visit(node.children);
+      }
+    }
+  };
+  visit(blocks);
+  return units;
+}
+
+export function unitIds(blocks: BlockNode[]): string[] {
+  return collectUnitDescriptors(blocks).map((unit) => unit.id);
+}
+
+export type Slot = LangSlot | TextSlot;
+
+export function slotsForUnit(block: BlockNode): Partial<Record<LangCode, Slot>> | undefined {
+  if (block.type === 'image') {
+    return block.alt;
+  }
+  if (block.type === 'codeBlock') {
+    return block.langs;
+  }
+  if (isLeafBlock(block)) {
+    return block.langs;
+  }
+  return undefined;
+}
+
+export function isSlotEmpty(slot: Slot | undefined): boolean {
+  if (!slot) {
+    return true;
+  }
+  if ('text' in slot) {
+    return slot.text.trim().length === 0;
+  }
+  return (
+    slot.content.length === 0 ||
+    slot.content.every((node) => node.type === 'text' && node.text.trim().length === 0)
+  );
+}
+
+export function slotNeedsTranslation(
+  source: Slot | undefined,
+  target: Slot | undefined,
+  sourceLang: LangCode,
+): boolean {
+  if (isSlotEmpty(target)) {
+    return true;
+  }
+  if (!target?.derivedFrom) {
+    return false;
+  }
+  return !(target.derivedFrom.lang === sourceLang && target.derivedFrom.revision === (source?.revision ?? 0));
+}

@@ -9,6 +9,7 @@ import TableHeader from '@tiptap/extension-table-header';
 import TableCell from '@tiptap/extension-table-cell';
 import { BlockId } from './blockId';
 import { createPlaceholder } from './placeholder';
+import { createBlockHighlight, type BlockHighlightState } from './blockHighlight';
 import { BLOCK_ID_TYPES } from './schema';
 
 const BlockImage = Image.extend({
@@ -141,7 +142,10 @@ const ListIndent = Extension.create({
   },
 });
 
-export function createExtensions(placeholder = 'Start writing…') {
+export function createExtensions(
+  placeholder = 'Start writing…',
+  highlight: BlockHighlightState = { hovered: null, active: null },
+) {
   return [
     StarterKit.configure({
       history: false,
@@ -173,5 +177,6 @@ export function createExtensions(placeholder = 'Start writing…') {
     ListIndent,
     BlockId,
     createPlaceholder(placeholder),
+    createBlockHighlight(highlight),
   ];
 }

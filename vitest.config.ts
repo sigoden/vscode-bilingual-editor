@@ -8,7 +8,7 @@ export default defineConfig({
     include: ['tests/**/*.test.{ts,tsx}'],
     exclude: ['tests/vscode/**', 'node_modules/**'],
     environment: 'node',
-    globals: true,
+    globals: false,
     restoreMocks: true,
   },
 });

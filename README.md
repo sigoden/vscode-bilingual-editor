@@ -9,7 +9,7 @@ It is a good fit for translating articles, docs and notes, keeping a personal kn
 ## What you get
 
 - **Two synchronized columns.** Every block on the left has a matching block on the right.
-- **Translate in either direction.** Edit the English side and the other side updates; edit the other side and English updates instead.
+- **Translate in either direction.** Edit either side and the other one is translated from it, whatever the language pair.
 - **Your edits always win.** A translation that arrives too late never replaces text you typed yourself.
 - **Any language pair.** Use English and Chinese, Spanish and Japanese, or any other pair of language codes.
 - **Familiar editing.** Save, Save As, autosave, hot exit, undo and redo work the way they do in other VS Code editors.
@@ -59,12 +59,12 @@ Import never overwrites a document. If the target file already exists, it is ope
 - **Import** turns a Markdown file into a bilingual document.
 - **Export Source Markdown** and **Export Target Markdown** write either column to a `.md` file.
 
-Markdown support covers headings, paragraphs, quotes, lists, tables, code blocks, images and horizontal rules. Very unusual Markdown is kept as read-only content rather than being dropped.
+Markdown support covers YAML frontmatter, headings, paragraphs, quotes, lists, tables, code blocks, images and horizontal rules. Frontmatter is a translatable block, code comments are translated per language, and very unusual Markdown is kept as read-only content rather than being dropped.
 
 ## Good to know
 
 - `bilingualEditor.language.primaryLang` and `bilingualEditor.language.secondLang` set the languages for new documents and decide the translation direction when importing Markdown. Leave either empty to be asked for it instead; no language is inferred from the VS Code display language or from the document.
-- The **primary** column is the main language; the **secondary** column is translated from it. One secondary language per document.
+- The **primary** and **secondary** languages set the initial columns and the default direction when importing Markdown. Afterwards, editing either side makes that side the source for the other. One secondary language per document.
 - Bilingual Markdown is not a separate file format. The `.bilingual.json` document is the source of truth, and Markdown export is a one-way copy.
 - Images are referenced, not copied. The image itself stays as-is, while its alt text can be translated.
 - There is no cloud sync, account or collaboration yet. Keep the file wherever you normally keep your work.
@@ -75,7 +75,7 @@ Markdown support covers headings, paragraphs, quotes, lists, tables, code blocks
 
 - Text is sent only to the provider you configure, and only for blocks that need translation.
 - The API key never reaches the editor's web content and is never written to settings or logs.
-- Logs contain technical details such as block counts and error codes, not document text, unless you explicitly enable content logging.
+- Logs contain technical details such as block counts and error codes, never document text.
 - No telemetry.
 
 ## License

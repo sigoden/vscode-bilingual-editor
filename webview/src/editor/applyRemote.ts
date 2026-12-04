@@ -25,13 +25,17 @@ export function findNodePosition(editor: Editor, blockId: string): NodePosition 
   return found;
 }
 
-export function applyRemoteBlocks(editor: Editor, blocks: BlockNode[], lang: LangCode): number {
+/**
+ * Applies a host patch to one editor and returns the ids that actually changed.
+ * Callers must not advance revision state for ids that were not applied: doing
+ * so would make the next local edit look newer than the text still on screen.
+ */
+export function applyRemoteBlocks(editor: Editor, blocks: BlockNode[], lang: LangCode): string[] {
   if (blocks.length === 0) {
-    return 0;
+    return [];
   }
   const transaction = editor.state.tr;
-  let applied = 0;
-  const replacements: Array<{ pos: number; size: number; replacement: PMNodeModel }> = [];
+  const replacements: Array<{ id: string; pos: number; size: number; replacement: PMNodeModel }> = [];
   for (const block of blocks) {
     const found = findNodePosition(editor, block.id);
     if (!found) {
@@ -42,6 +46,7 @@ export function applyRemoteBlocks(editor: Editor, blocks: BlockNode[], lang: Lan
       continue;
     }
     replacements.push({
+      id: block.id,
       pos: found.pos,
       size: found.node.nodeSize,
       replacement: editor.schema.nodeFromJSON(logicalToPm(logical)),
@@ -49,14 +54,13 @@ export function applyRemoteBlocks(editor: Editor, blocks: BlockNode[], lang: Lan
   }
   for (const entry of replacements.sort((a, b) => b.pos - a.pos)) {
     transaction.replaceWith(entry.pos, entry.pos + entry.size, entry.replacement);
-    applied += 1;
   }
-  if (applied > 0) {
+  if (replacements.length > 0) {
     transaction.setMeta('addToHistory', false);
     transaction.setMeta('bilingualRemote', true);
     editor.view.dispatch(transaction);
   }
-  return applied;
+  return replacements.map((entry) => entry.id);
 }
 
 export interface SelectionAnchor {
@@ -180,8 +184,8 @@ function alignToAnchor(editor: Editor, anchor: ScrollAnchor): boolean {
   if (!container) {
     return false;
   }
-  const element = editor.view.dom.querySelector<HTMLElement>(
-    `[data-block-id="${anchor.blockId}"]`,
+  const element = Array.from(editor.view.dom.querySelectorAll<HTMLElement>('[data-block-id]')).find(
+    (candidate) => candidate.getAttribute('data-block-id') === anchor.blockId,
   );
   if (!element) {
     return false;
@@ -203,29 +207,4 @@ export function scrollToAnchor(editor: Editor, anchor: ScrollAnchor | null): boo
     return false;
   }
   return alignToAnchor(editor, anchor);
-}
-
-export function ensureBlockIds(editor: Editor, createId: () => string): void {
-  const transaction = editor.state.tr;
-  const used = new Set<string>();
-  let changed = false;
-  editor.state.doc.descendants((node, pos) => {
-    if (!node.attrs.blockId || node.isText) {
-      return true;
-    }
-    const current = node.attrs.blockId as string;
-    if (used.has(current)) {
-      const next = createId();
-      transaction.setNodeMarkup(pos, undefined, { ...node.attrs, blockId: next });
-      used.add(next);
-      changed = true;
-    } else {
-      used.add(current);
-    }
-    return true;
-  });
-  if (changed) {
-    transaction.setMeta('addToHistory', false);
-    editor.view.dispatch(transaction);
-  }
 }

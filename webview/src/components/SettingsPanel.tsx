@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LanguageSettingsView, ProviderForm, TranslationSettingsView } from '../bridge/messages';
 import { postMessage } from '../bridge/messages';
-import { sameLanguage } from '../../../src/language/code';
+import { LANGUAGE_TAG, sameLanguage } from '../../../src/language/code';
 import { useDocumentStore } from '../stores/documentStore';
 import { useUiStore } from '../stores/uiStore';
 import { COMMON_LANGUAGES } from './LanguageSelect';
 import { diffFields, isEmptyPatch } from './settingsDiff';
-
-const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/;
 
 interface SettingsSnapshot {
   provider: ProviderForm;
@@ -41,6 +39,7 @@ export function SettingsPanel() {
       initialized.current = false;
       snapshot.current = null;
       setTesting(false);
+      setApiKey(null);
       return;
     }
     const current = useDocumentStore.getState().settings;

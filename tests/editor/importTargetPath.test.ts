@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_IMPORT_DIRECTORY,
@@ -6,7 +7,7 @@ import {
   workspaceImportTargetPath,
 } from '../../src/editor/importTargetPath';
 
-const root = path.resolve('repo');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'repo');
 
 interface TargetOptions {
   outputDirectory?: string;

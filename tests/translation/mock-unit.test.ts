@@ -116,12 +116,6 @@ describe('mock translator', () => {
     expect(parsed?.cells).toHaveLength(2);
   });
 
-  it('injects deterministic failures', async () => {
-    const translator = new MockTranslator({ failureRate: 1 });
-    await expect(translator.translate(request(), new AbortController().signal)).rejects.toMatchObject({
-      code: 'rate_limit',
-    });
-  });
 });
 
 describe('translation units', () => {

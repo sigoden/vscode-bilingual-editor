@@ -74,7 +74,8 @@ describe('markdown source sync', () => {
     expect(result.translationUnitIds).toEqual(['b_code']);
   });
 
-  it('keeps the recorded source Markdown path after a sync', () => {    const model = documentWith([
+  it('keeps the recorded source Markdown path after a sync', () => {
+    const model = documentWith([
       paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
     ]);
     model.meta.sourceMarkdownPath = 'docs/source.md';
@@ -453,6 +454,7 @@ describe('markdown source sync', () => {
   it('is a no-op after exporting the source side to Markdown', () => {
     const imported = markdownToDocument('# Title\n\nHello **world**.\n', {
       lang: 'en',
+      secondaryLang: 'zh-CN',
       now: NOW,
     });
 
@@ -500,7 +502,7 @@ describe('markdown source sync', () => {
       '- Two',
       '',
     ].join('\n');
-    const imported = markdownToDocument(source, { lang: 'en', now: NOW });
+    const imported = markdownToDocument(source, { lang: 'en', secondaryLang: 'zh-CN', now: NOW });
 
     const result = previewMarkdownSync(imported, source, {
       sourceLang: 'en',
@@ -517,7 +519,7 @@ describe('markdown source sync', () => {
   });
 
   it('keeps list spacing after editing an item', () => {
-    const imported = markdownToDocument('- One\n\n- Two\n', { lang: 'en', now: NOW });
+    const imported = markdownToDocument('- One\n\n- Two\n', { lang: 'en', secondaryLang: 'zh-CN', now: NOW });
 
     const result = previewMarkdownSync(imported, '- One changed\n\n- Two\n', {
       sourceLang: 'en',

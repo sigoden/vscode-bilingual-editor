@@ -44,8 +44,10 @@ export interface Translator {
   translate(request: TranslationRequest, signal: AbortSignal): Promise<TranslationResult>;
 }
 
+export type ProviderKind = 'openai-compatible' | 'mock';
+
 export interface ProviderConfig {
-  kind: 'openai-compatible' | 'mock';
+  kind: ProviderKind;
   baseUrl: string;
   model: string;
   temperature: number;

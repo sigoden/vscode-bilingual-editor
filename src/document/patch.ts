@@ -1,6 +1,6 @@
 import type { BlockNode, BilingualDocument, InlineNode, LangCode, LangSlot } from './model';
 import { isContainerBlock, isLeafBlock, otherLang } from './model';
-import { collectBlockIds, walkBlocks } from './ids';
+import { collectBlockIds, findBlock, walkBlocks } from './ids';
 import { isAllowedChild } from './invariants';
 import { cloneModel } from './serialize';
 
@@ -60,13 +60,7 @@ export interface ApplyResult {
 }
 
 function findNode(root: BilingualDocument, id: string): BlockNode | undefined {
-  let found: BlockNode | undefined;
-  walkBlocks(root.blocks, (node) => {
-    if (node.id === id) {
-      found = node;
-    }
-  });
-  return found;
+  return findBlock(root.blocks, id);
 }
 
 function parentTypeOf(root: BilingualDocument, parentId: string | null): string | null | undefined {

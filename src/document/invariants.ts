@@ -1,6 +1,7 @@
-import type { BlockNode, BilingualDocument } from './model';
+import type { BilingualDocument } from './model';
 import { walkBlocks } from './ids';
 import { isLeafBlock } from './model';
+import { LANGUAGE_TAG } from '../language/code';
 
 export interface InvariantIssue {
   code: string;
@@ -95,7 +96,7 @@ function checkLangSlots(
     if (!slot) {
       continue;
     }
-    if (!/^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(lang)) {
+    if (!LANGUAGE_TAG.test(lang)) {
       issues.push({ code: 'invalid-lang', message: `Invalid language tag ${lang}.`, blockId });
     }
     if (!Number.isInteger(slot.revision) || slot.revision < 1) {
@@ -116,21 +117,4 @@ function checkLangSlots(
       }
     }
   }
-}
-
-export function assertInvariants(doc: BilingualDocument): void {
-  const issues = checkInvariants(doc);
-  if (issues.length > 0) {
-    throw new Error(issues.map((issue) => issue.message).join('; '));
-  }
-}
-
-export function findBlock(blocks: BlockNode[], id: string): BlockNode | undefined {
-  let found: BlockNode | undefined;
-  walkBlocks(blocks, (node) => {
-    if (node.id === id) {
-      found = node;
-    }
-  });
-  return found;
 }

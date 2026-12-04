@@ -1,5 +1,6 @@
 import type { BlockStatus, BilingualDocument } from '../../../src/document/model';
 import { countStatuses } from '../../../src/document/status';
+import { unitIds } from '../../../src/document/units';
 
 interface StatusBarProps {
   doc: BilingualDocument;
@@ -8,45 +9,8 @@ interface StatusBarProps {
   readOnly: boolean;
 }
 
-function unitIds(doc: BilingualDocument): string[] {
-  const ids: string[] = [];
-  const visit = (nodes: BilingualDocument['blocks']) => {
-    for (const node of nodes) {
-      if (node.type === 'table') {
-        for (const row of node.children) {
-          if (row.type === 'tableRow') {
-            ids.push(row.id);
-          }
-        }
-        continue;
-      }
-      if (node.type === 'image') {
-        if (Object.keys(node.alt).length > 0) {
-          ids.push(node.id);
-        }
-        continue;
-      }
-      if (node.type === 'codeBlock') {
-        if (Object.keys(node.langs).length > 0) {
-          ids.push(node.id);
-        }
-        continue;
-      }
-      if (node.type === 'heading' || node.type === 'paragraph') {
-        ids.push(node.id);
-        continue;
-      }
-      if ('children' in node) {
-        visit(node.children);
-      }
-    }
-  };
-  visit(doc.blocks);
-  return ids;
-}
-
 export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
-  const ids = unitIds(doc);
+  const ids = unitIds(doc.blocks);
   const counts = countStatuses(ids.map((id) => statuses[id]).filter((value): value is BlockStatus => !!value));
   const errors = counts.error;
   return (

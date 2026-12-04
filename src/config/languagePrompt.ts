@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { normalizeLangCode, sameLanguage } from '../language/code';
+import { LANGUAGE_TAG, normalizeLangCode, sameLanguage } from '../language/code';
 import type { LanguageDetection } from '../language/detect';
 import type { LanguagePair } from '../language/pair';
 import { resolveDefaultLanguages, resolveImportLanguages } from '../language/pair';
@@ -13,10 +13,8 @@ export interface LanguageResolutionInput {
   detection?: LanguageDetection;
 }
 
-const VALID_LANG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/;
-
 export function validateLang(value: string): string | undefined {
-  if (!VALID_LANG.test(value.trim())) {
+  if (!LANGUAGE_TAG.test(value.trim())) {
     return 'Use a BCP-47 language code such as en, zh-CN, ja, or de.';
   }
   return undefined;
@@ -54,10 +52,9 @@ export async function resolveDocumentLanguages(input: LanguageResolutionInput): 
   const primary = normalizeLangCode(input.primaryLang);
   // Equal configured codes are treated as an unset secondary rather than
   // silently replacing one of them with a guessed language.
+  const normalizedSecond = normalizeLangCode(input.secondLang);
   const second =
-    primary && normalizeLangCode(input.secondLang) && sameLanguage(primary, input.secondLang)
-      ? ''
-      : normalizeLangCode(input.secondLang);
+    primary && normalizedSecond && sameLanguage(primary, normalizedSecond) ? '' : normalizedSecond;
 
   if (!input.detection) {
     const source =

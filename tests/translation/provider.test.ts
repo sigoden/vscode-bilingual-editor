@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OpenAICompatibleTranslator } from '../../src/translation/openaiCompatible';
 import type { ProviderConfig, TranslationRequest } from '../../src/translation/translator';
 
@@ -25,10 +25,6 @@ function translatorWith(fetchImpl: typeof fetch) {
 }
 
 describe('openai compatible provider', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it('sends a chat completion and accepts array content', async () => {
     const fetchImpl = vi.fn(async () => {
       return new Response(

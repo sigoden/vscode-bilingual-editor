@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import type { BilingualDocument, BlockStatus } from '../../src/document/model';
+import type { BlockStatus } from '../../src/document/model';
+import { findBlock } from '../../src/document/ids';
+import { collectUnitDescriptors, slotsForUnit, slotNeedsTranslation, unitIds } from '../../src/document/units';
 import { onHostMessage, postMessage } from './bridge/messages';
 import { useDocumentStore } from './stores/documentStore';
 import { useUiStore } from './stores/uiStore';
@@ -10,99 +12,26 @@ import { Banner } from './components/Banner';
 import { SettingsPanel } from './components/SettingsPanel';
 import { ConfirmDialog } from './components/ConfirmDialog';
 
-function countNeedingLanguage(doc: BilingualDocument, lang: string): number {
+function countNeedingLanguage(
+  doc: { meta: { primaryLang: string }; blocks: Parameters<typeof collectUnitDescriptors>[0] },
+  lang: string,
+): number {
   const sourceLang = doc.meta.primaryLang;
   let count = 0;
-  const leafNeeds = (sourceRevision: number | undefined, target: { content?: unknown[]; text?: string; derivedFrom?: { lang: string; revision: number } | null; origin?: string } | undefined): boolean => {
-    if (!target) {
-      return true;
+  for (const unit of collectUnitDescriptors(doc.blocks)) {
+    const blocks = unit.blockIds
+      .map((id) => findBlock(doc.blocks, id))
+      .filter((node): node is NonNullable<typeof node> => node !== undefined);
+    if (
+      blocks.some((block) => {
+        const slots = slotsForUnit(block);
+        return !!slots && slotNeedsTranslation(slots[sourceLang], slots[lang], sourceLang);
+      })
+    ) {
+      count += 1;
     }
-    const empty = target.text !== undefined ? target.text.trim().length === 0 : (target.content ?? []).length === 0;
-    if (empty) {
-      return true;
-    }
-    if (!target.derivedFrom) {
-      return false;
-    }
-    return !(target.derivedFrom.lang === sourceLang && target.derivedFrom.revision === (sourceRevision ?? 0));
-  };
-  const visit = (nodes: BilingualDocument['blocks']) => {
-    for (const node of nodes) {
-      if (node.type === 'table') {
-        for (const row of node.children) {
-          if (row.type !== 'tableRow') {
-            continue;
-          }
-          let missing = false;
-          for (const cell of row.children) {
-            if (cell.type === 'tableCell' && leafNeeds(cell.langs[sourceLang]?.revision, cell.langs[lang])) {
-              missing = true;
-            }
-          }
-          if (missing) {
-            count += 1;
-          }
-        }
-        continue;
-      }
-      if (node.type === 'image') {
-        if (leafNeeds(node.alt[sourceLang]?.revision, node.alt[lang])) {
-          count += 1;
-        }
-        continue;
-      }
-      if (node.type === 'codeBlock') {
-        if (leafNeeds(node.langs[sourceLang]?.revision, node.langs[lang])) {
-          count += 1;
-        }
-        continue;
-      }
-      if (node.type === 'heading' || node.type === 'paragraph') {
-        if (leafNeeds(node.langs[sourceLang]?.revision, node.langs[lang])) {
-          count += 1;
-        }
-        continue;
-      }
-      if ('children' in node) {
-        visit(node.children);
-      }
-    }
-  };
-  visit(doc.blocks);
+  }
   return count;
-}
-
-function unitIds(doc: BilingualDocument): string[] {
-  const ids: string[] = [];
-  const visit = (nodes: BilingualDocument['blocks']) => {
-    for (const node of nodes) {
-      if (node.type === 'table') {
-        for (const row of node.children) {
-          if (row.type === 'tableRow') {
-            ids.push(row.id);
-          }
-        }
-        continue;
-      }
-      if (node.type === 'image') {
-        ids.push(node.id);
-        continue;
-      }
-      if (node.type === 'codeBlock') {
-        ids.push(node.id);
-        continue;
-      }
-      if (node.type === 'heading' || node.type === 'paragraph') {
-        ids.push(node.id);
-        continue;
-      }
-      if ('children' in node) {
-        visit(node.children);
-      }
-    }
-  };
-  visit(doc.blocks);
-  return ids;
 }
 
 export function App() {
@@ -179,7 +108,7 @@ export function App() {
   };
 
   const handleRetranslateAll = async () => {
-    const ids = unitIds(doc);
+    const ids = unitIds(doc.blocks);
     const stale = ids.filter((id) => {
       const status = statuses[id] as BlockStatus | undefined;
       return status && status !== 'synced';

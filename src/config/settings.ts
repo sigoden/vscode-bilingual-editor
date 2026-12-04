@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { ProviderConfig } from '../translation/translator';
+import type { ProviderConfig, ProviderKind } from '../translation/translator';
 import { normalizeLangCode } from '../language/code';
 import { DEFAULT_IMPORT_DIRECTORY } from '../editor/importTargetPath';
 
@@ -22,10 +22,6 @@ export interface UiSettings {
   showBlockBadges: boolean;
 }
 
-export interface DebugSettings {
-  logContent: boolean;
-}
-
 export interface ImportSettings {
   /** Relative to the workspace folder that owns the source Markdown. Empty keeps the legacy sibling layout. */
   outputDirectory: string;
@@ -36,18 +32,11 @@ export interface AllSettings {
   translation: TranslationSettings;
   language: LanguageSettings;
   ui: UiSettings;
-  debug: DebugSettings;
   import: ImportSettings;
 }
 
 export interface PublicSettings {
-  provider: {
-    kind: 'openai-compatible' | 'mock';
-    baseUrl: string;
-    model: string;
-    temperature: number;
-    timeoutMs: number;
-  };
+  provider: ProviderConfig;
   translation: TranslationSettings;
   language: LanguageSettings;
   ui: UiSettings;
@@ -91,9 +80,6 @@ export function readSettings(): AllSettings {
     ui: {
       showBlockBadges: config.get<boolean>('ui.showBlockBadges', true),
     },
-    debug: {
-      logContent: config.get<boolean>('debugLogContent', false),
-    },
     import: {
       outputDirectory: config.get<string>('import.outputDirectory', DEFAULT_IMPORT_DIRECTORY),
     },
@@ -115,13 +101,7 @@ export function publicSettings(settings: AllSettings): PublicSettings {
   };
 }
 
-export interface ProviderSettingsInput {
-  kind: 'openai-compatible' | 'mock';
-  baseUrl: string;
-  model: string;
-  temperature: number;
-  timeoutMs: number;
-}
+export type ProviderSettingsInput = ProviderConfig;
 
 export async function saveProviderSettings(input: Partial<ProviderSettingsInput>): Promise<void> {
   const values: Record<string, unknown> = {};
@@ -143,7 +123,7 @@ export async function saveProviderSettings(input: Partial<ProviderSettingsInput>
   await saveSettingValues(values);
 }
 
-export async function saveProviderKind(kind: 'openai-compatible' | 'mock'): Promise<void> {
+export async function saveProviderKind(kind: ProviderKind): Promise<void> {
   await saveSettingValues({ 'provider.kind': kind });
 }
 
@@ -153,27 +133,21 @@ export interface LanguageSettingsInput {
 }
 
 export async function saveLanguageSettings(input: LanguageSettingsInput): Promise<void> {
+  const normalizeSetting = (value: string): string | undefined => {
+    const trimmed = value.trim();
+    return trimmed.length === 0 ? '' : normalizeLangCode(trimmed) || undefined;
+  };
   const values: Record<string, unknown> = {};
   if (input.primaryLang !== undefined) {
-    const value = input.primaryLang.trim();
-    if (value.length === 0) {
-      values['language.primaryLang'] = '';
-    } else {
-      const normalized = normalizeLangCode(value);
-      if (normalized) {
-        values['language.primaryLang'] = normalized;
-      }
+    const normalized = normalizeSetting(input.primaryLang);
+    if (normalized !== undefined) {
+      values['language.primaryLang'] = normalized;
     }
   }
   if (input.secondLang !== undefined) {
-    const value = input.secondLang.trim();
-    if (value.length === 0) {
-      values['language.secondLang'] = '';
-    } else {
-      const normalized = normalizeLangCode(value);
-      if (normalized) {
-        values['language.secondLang'] = normalized;
-      }
+    const normalized = normalizeSetting(input.secondLang);
+    if (normalized !== undefined) {
+      values['language.secondLang'] = normalized;
     }
   }
   await saveSettingValues(values);

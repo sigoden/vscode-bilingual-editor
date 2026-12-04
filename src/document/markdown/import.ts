@@ -8,7 +8,7 @@ import { extractFrontmatter } from './frontmatter';
 
 export interface MarkdownImportOptions {
   lang: LangCode;
-  secondaryLang?: LangCode;
+  secondaryLang: LangCode;
   now?: string;
 }
 
@@ -20,10 +20,11 @@ export interface MarkdownImportOptions {
 export function markdownToDocument(markdown: string, options: MarkdownImportOptions): BilingualDocument {
   const extracted = extractFrontmatter(markdown);
   const tree = markdownProcessor.parse(extracted.body) as Root;
-  const result = createImportResult(tree, { lang: options.lang, now: options.now });
-  if (options.secondaryLang && options.secondaryLang !== options.lang) {
-    result.meta.secondaryLang = options.secondaryLang;
-  }
+  const result = createImportResult(tree, {
+    lang: options.lang,
+    secondaryLang: options.secondaryLang,
+    now: options.now,
+  });
   if (extracted.frontmatter !== undefined) {
     result.blocks.unshift({
       id: createBlockId(),

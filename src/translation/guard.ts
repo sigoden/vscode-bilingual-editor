@@ -1,6 +1,6 @@
-import type { BlockNode, BilingualDocument, ImageBlock, InlineNode, LeafBlock, TextSlot } from '../document/model';
+import type { BlockNode, BilingualDocument, InlineNode } from '../document/model';
 import { inlineToPlainText, isLeafBlock, plainTextToInline } from '../document/model';
-import { walkBlocks } from '../document/ids';
+import { findBlock } from '../document/ids';
 import { commentSyntaxFor, sameCodeSkeleton } from '../document/code/comments';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
 import { validateInlineTranslation, checkLengthDeviation } from '../document/inline/validate';
@@ -58,6 +58,18 @@ export function checkGuard(input: GuardInput): GuardFailure | null {
   if (nodes.length !== input.prepared.unit.blockIds.length) {
     return 'unit-missing';
   }
+  const kind = input.prepared.unit.kind;
+  const expectedNodeType =
+    kind === 'table' || kind === 'table-row'
+      ? 'tableCell'
+      : kind === 'image-alt'
+        ? 'image'
+        : kind === 'code-block'
+          ? 'codeBlock'
+          : input.prepared.unit.blockType;
+  if (nodes.some((node) => node.type !== expectedNodeType)) {
+    return 'unit-missing';
+  }
   if (input.prepared.unit.kind === 'image-alt' && nodes.some((node) => node.type !== 'image')) {
     return 'unit-missing';
   }
@@ -107,13 +119,7 @@ function sameArray(a: number[], b: number[]): boolean {
 }
 
 function findNode(model: BilingualDocument, id: string): BlockNode | undefined {
-  let found: BlockNode | undefined;
-  walkBlocks(model.blocks, (node) => {
-    if (node.id === id) {
-      found = node;
-    }
-  });
-  return found;
+  return findBlock(model.blocks, id);
 }
 
 export type ValidatedOutput =
@@ -494,31 +500,3 @@ export function applyValidatedTranslation(
 
   return { model: root, changedBlocks: changed, targetLang };
 }
-
-export function sourceRevisionFor(
-  model: BilingualDocument,
-  node: BlockNode,
-  lang: string,
-): number {
-  if (node.type === 'image') {
-    return node.alt[lang]?.revision ?? 0;
-  }
-  if (node.type === 'codeBlock') {
-    return node.langs[lang]?.revision ?? 0;
-  }
-  return isLeafBlock(node) ? node.langs[lang]?.revision ?? 0 : 0;
-}
-
-export function targetRevisionFor(
-  model: BilingualDocument,
-  node: BlockNode,
-  lang: string,
-): number {
-  return sourceRevisionFor(model, node, lang);
-}
-
-export function textSlotValue(slot: TextSlot | undefined): string {
-  return slot?.text ?? '';
-}
-
-export type { ImageBlock, LeafBlock };

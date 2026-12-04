@@ -69,7 +69,8 @@ export class Persistence {
     if (this.suspended) {
       return;
     }
-    await this.debouncer.flush();
+    // Apply once: a pending debounce is cancelled, not executed separately.
+    this.debouncer.consume();
     await this.applyCurrent();
   }
 
@@ -147,6 +148,7 @@ export class Persistence {
       const applied = await vscode.workspace.applyEdit(workspaceEdit);
       if (!applied) {
         logError('Workspace edit was rejected while persisting a bilingual document.');
+        this.options.onRejected?.('The workspace edit was rejected.');
         return;
       }
       const actual = this.document.getText();
@@ -160,6 +162,7 @@ export class Persistence {
       }
     } catch (error) {
       logError('Failed to persist bilingual document.', error);
+      this.options.onRejected?.('Writing the document failed.');
     } finally {
       this.applying = false;
       this.applyingText = undefined;

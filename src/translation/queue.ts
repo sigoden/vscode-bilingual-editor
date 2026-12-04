@@ -1,4 +1,3 @@
-import type { TranslationErrorCode } from '../document/model';
 import { CircuitBreaker, type CircuitState } from './circuitBreaker';
 import { toTranslationError, TranslationError } from './errors';
 import type { PreparedRequest, TranslationResult, Translator } from './translator';
@@ -209,92 +208,86 @@ export class TranslationQueue {
     task.running = true;
     this.running += 1;
     this.options.onStatus(task.unitId, task.targetLang, 'translating');
-    let prepared: PreparedRequest | null = null;
     try {
-      prepared = task.build();
-    } catch (error) {
-      prepared = null;
-      this.finishTask(task, toTranslationError(error));
-      this.running -= 1;
-      this.pump();
-      return;
-    }
-    if (!prepared) {
-      this.completeTask(task, true);
-      this.running -= 1;
-      this.pump();
-      return;
-    }
-
-    if (isPassthroughSource(prepared.request.source)) {
-      const passthrough: PreparedRequest = { ...prepared, passthrough: true };
-      const result: TranslationResult = {
-        target: prepared.request.source,
-        latencyMs: 0,
-        providerId: 'passthrough',
-      };
-      this.options.onResult(passthrough, result, task.seq);
-      this.completeTask(task, true);
-      this.running -= 1;
-      this.pump();
-      return;
-    }
-
-    const cacheKey = this.cacheKey(prepared);
-    const cached = task.bypassCache ? undefined : this.getCached(cacheKey);
-    if (cached) {
-      const result: TranslationResult = {
-        target: cached.target,
-        usage: cached.usage,
-        latencyMs: 0,
-        providerId: cached.providerId,
-      };
-      this.options.onResult(prepared, result, task.seq);
-      this.completeTask(task, true);
-      this.running -= 1;
-      this.pump();
-      return;
-    }
-
-    const controller = new AbortController();
-    task.controller = controller;
-    const timeout = setTimeout(() => {
-      task.timedOut = true;
-      controller.abort();
-    }, this.options.timeoutMs);
-
-    try {
-      const result = await this.options.translator.translate(prepared.request, controller.signal);
-      if (this.isLatest(task) && !task.superseded && !this.disposed) {
-        this.setCached(cacheKey, result);
-        this.options.onResult(prepared, result, task.seq);
-        this.breaker.recordSuccess();
-        this.completeTask(task, true);
+      let prepared: PreparedRequest | null;
+      try {
+        prepared = task.build();
+      } catch (error) {
+        this.finishTask(task, toTranslationError(error));
+        return;
       }
-    } catch (error) {
-      if (!this.isLatest(task) || task.superseded || this.disposed) {
-        this.completeTask(task, false);
-      } else {
-        let translated = toTranslationError(error);
-        if (task.timedOut && (translated.code === 'cancelled' || translated.code === 'timeout')) {
-          translated = new TranslationError('timeout', 'Translation timed out.', true);
+      if (!prepared) {
+        this.completeTask(task, true);
+        return;
+      }
+
+      if (isPassthroughSource(prepared.request.source)) {
+        const passthrough: PreparedRequest = { ...prepared, passthrough: true };
+        const result: TranslationResult = {
+          target: prepared.request.source,
+          latencyMs: 0,
+          providerId: 'passthrough',
+        };
+        this.options.onResult(passthrough, result, task.seq);
+        this.completeTask(task, true);
+        return;
+      }
+
+      const cacheKey = this.cacheKey(prepared);
+      const cached = task.bypassCache ? undefined : this.getCached(cacheKey);
+      if (cached) {
+        const result: TranslationResult = {
+          target: cached.target,
+          usage: cached.usage,
+          latencyMs: 0,
+          providerId: cached.providerId,
+        };
+        this.options.onResult(prepared, result, task.seq);
+        this.completeTask(task, true);
+        return;
+      }
+
+      const controller = new AbortController();
+      task.controller = controller;
+      const timeout = setTimeout(() => {
+        task.timedOut = true;
+        controller.abort();
+      }, this.options.timeoutMs);
+
+      try {
+        const result = await this.options.translator.translate(prepared.request, controller.signal);
+        if (this.isLatest(task) && !task.superseded && !this.disposed) {
+          this.setCached(cacheKey, result);
+          this.options.onResult(prepared, result, task.seq);
+          this.breaker.recordSuccess();
+          this.completeTask(task, true);
         }
-        if (translated.retryable && task.attempt < this.options.retryCount) {
-          task.attempt += 1;
-          task.running = false;
-          task.controller = undefined;
-          this.options.onStatus(task.unitId, task.targetLang, 'pending');
-          const backoff = Math.min(8000, 250 * 2 ** task.attempt) + Math.floor(Math.random() * 100);
-          task.timer = setTimeout(() => {
-            task.timer = undefined;
-            this.pump();
-          }, backoff);
+      } catch (error) {
+        if (!this.isLatest(task) || task.superseded || this.disposed) {
+          this.completeTask(task, false);
         } else {
-          this.finishTask(task, translated);
+          let translated = toTranslationError(error);
+          if (task.timedOut && (translated.code === 'cancelled' || translated.code === 'timeout')) {
+            translated = new TranslationError('timeout', 'Translation timed out.', true);
+          }
+          if (translated.retryable && task.attempt < this.options.retryCount) {
+            task.attempt += 1;
+            task.running = false;
+            task.controller = undefined;
+            this.options.onStatus(task.unitId, task.targetLang, 'pending');
+            const backoff = Math.min(8000, 250 * 2 ** task.attempt) + Math.floor(Math.random() * 100);
+            task.timer = setTimeout(() => {
+              task.timer = undefined;
+              this.pump();
+            }, backoff);
+          } else {
+            this.finishTask(task, translated);
+          }
         }
+      } finally {
+        clearTimeout(timeout);
       }
     } finally {
-      clearTimeout(timeout);
       this.running -= 1;
       this.pump();
     }
@@ -361,5 +354,3 @@ export class TranslationQueue {
     }
   }
 }
-
-export type { TranslationErrorCode };

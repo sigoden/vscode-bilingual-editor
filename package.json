@@ -178,11 +178,6 @@
           "type": "boolean",
           "default": true,
           "description": "Show per-block translation status badges."
-        },
-        "bilingualEditor.debugLogContent": {
-          "type": "boolean",
-          "default": false,
-          "description": "Log document content to the Bilingual Editor output channel. Off by default for privacy."
         }
       }
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LANGUAGE_TAG } from '../../../src/language/code';
 
 export const COMMON_LANGUAGES = [
   'en',
@@ -30,8 +31,6 @@ interface LanguageSelectProps {
   disabled?: boolean;
   otherValue?: string;
 }
-
-const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/;
 
 export function LanguageSelect({ value, label, onChange, disabled, otherValue }: LanguageSelectProps) {
   const [draft, setDraft] = useState(value);

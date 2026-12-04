@@ -1,6 +1,8 @@
 import type { Editor } from '@tiptap/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { BlockNode, BlockStatus, BilingualDocument, TranslationErrorCode } from '../../../src/document/model';
+import { findBlock } from '../../../src/document/ids';
+import { slotsForUnit } from '../../../src/document/units';
 import { ERROR_MESSAGES } from '../../../src/translation/errors';
 import { postMessage } from '../bridge/messages';
 import { useUiStore } from '../stores/uiStore';
@@ -20,35 +22,9 @@ interface BlockBadgeProps {
   errors: Record<string, TranslationErrorCode>;
 }
 
-function findBlock(blocks: BlockNode[], id: string): BlockNode | undefined {
-  for (const block of blocks) {
-    if (block.id === id) {
-      return block;
-    }
-    if ('children' in block) {
-      const found = findBlock(block.children, id);
-      if (found) {
-        return found;
-      }
-    }
-  }
-  return undefined;
-}
-
 function revisionOf(block: BlockNode | undefined, lang: string): number | undefined {
-  if (!block) {
-    return undefined;
-  }
-  if (block.type === 'heading' || block.type === 'paragraph' || block.type === 'tableCell') {
-    return block.langs[lang]?.revision;
-  }
-  if (block.type === 'image') {
-    return block.alt[lang]?.revision;
-  }
-  if (block.type === 'codeBlock') {
-    return block.langs[lang]?.revision;
-  }
-  return undefined;
+  const slots = block ? slotsForUnit(block) : undefined;
+  return slots?.[lang]?.revision;
 }
 
 const STATUS_LABELS: Record<BlockStatus, string> = {

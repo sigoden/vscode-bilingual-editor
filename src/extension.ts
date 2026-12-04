@@ -13,7 +13,7 @@ import { markdownToDocument } from './document/markdown/import';
 import { documentToMarkdown } from './document/markdown/export';
 import { setApiKey } from './config/secrets';
 import { readSettings, saveProviderKind } from './config/settings';
-import { resolveDocumentLanguages, validateLang } from './config/languagePrompt';
+import { resolveDocumentLanguages } from './config/languagePrompt';
 import { detectDocumentLanguage } from './language/detect';
 import { disposeLog, logError, logInfo } from './utils/log';
 
@@ -27,9 +27,9 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(BilingualEditorProvider.register(context, manager));
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('bilingualEditor.newDocument', () => newDocument(context)),
+    vscode.commands.registerCommand('bilingualEditor.newDocument', () => newDocument()),
     vscode.commands.registerCommand('bilingualEditor.importMarkdown', (uri?: vscode.Uri) =>
-      importMarkdown(context, uri),
+      importMarkdown(uri),
     ),
     vscode.commands.registerCommand('bilingualEditor.exportSourceMarkdown', () =>
       exportMarkdown('primary'),
@@ -72,7 +72,7 @@ export function deactivate(): void {
   disposeLog();
 }
 
-async function newDocument(context: vscode.ExtensionContext): Promise<void> {
+async function newDocument(): Promise<void> {
   const { primaryLang, secondLang } = readSettings().language;
   const pair = await resolveDocumentLanguages({ primaryLang, secondLang });
   if (!pair) {
@@ -91,10 +91,9 @@ async function newDocument(context: vscode.ExtensionContext): Promise<void> {
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(doc)));
   logInfo(`Created bilingual document at ${uri.fsPath}.`);
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
-  void context;
 }
 
-async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vscode.Uri): Promise<void> {
+async function importMarkdown(sourceUri?: vscode.Uri): Promise<void> {
   let fromActiveEditor = false;
   let selected = sourceUri;
   if (!selected) {
@@ -144,7 +143,6 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
       manager?.cancelSyncOnOpen(uri);
       logError('Opening an existing bilingual document failed.', error);
     }
-    void context;
     return;
   }
 
@@ -184,7 +182,6 @@ async function importMarkdown(context: vscode.ExtensionContext, sourceUri?: vsco
   }
   logInfo(`Imported Markdown from ${selected.fsPath} into ${uri.fsPath}.`);
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
-  void context;
 }
 
 async function exportMarkdown(which: 'primary' | 'secondary'): Promise<void> {

@@ -1,7 +1,9 @@
 import type { Editor } from '@tiptap/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BlockNode, BilingualDocument, LangCode } from '../../../src/document/model';
-import { inlineToPlainText, otherLang } from '../../../src/document/model';
+import { otherLang } from '../../../src/document/model';
+import { findBlock } from '../../../src/document/ids';
+import { isSlotEmpty, slotsForUnit } from '../../../src/document/units';
 import { postMessage } from '../bridge/messages';
 
 interface BlockActionProps {
@@ -11,21 +13,6 @@ interface BlockActionProps {
   activeBlockId: string | null;
   composing: boolean;
   readOnly: boolean;
-}
-
-function findBlock(blocks: BlockNode[], id: string): BlockNode | undefined {
-  for (const block of blocks) {
-    if (block.id === id) {
-      return block;
-    }
-    if ('children' in block) {
-      const found = findBlock(block.children, id);
-      if (found) {
-        return found;
-      }
-    }
-  }
-  return undefined;
 }
 
 function rowIdForCell(doc: BilingualDocument, cellId: string): string | undefined {
@@ -59,7 +46,13 @@ function unitIdFor(doc: BilingualDocument, blockId: string | null): string | und
   if (block.type === 'tableCell') {
     return rowIdForCell(doc, blockId);
   }
-  if (block.type === 'paragraph' || block.type === 'heading' || block.type === 'tableRow' || block.type === 'codeBlock') {
+  if (
+    block.type === 'paragraph' ||
+    block.type === 'heading' ||
+    block.type === 'tableRow' ||
+    block.type === 'codeBlock' ||
+    block.type === 'image'
+  ) {
     return blockId;
   }
   return undefined;
@@ -72,18 +65,11 @@ function unitHasText(doc: BilingualDocument, unitId: string, lang: LangCode): bo
   }
   if (block.type === 'tableRow') {
     return block.children.some(
-      (cell) =>
-        cell.type === 'tableCell' &&
-        inlineToPlainText(cell.langs[lang]?.content ?? []).trim().length > 0,
+      (cell) => cell.type === 'tableCell' && !isSlotEmpty(cell.langs[lang]),
     );
   }
-  if (block.type === 'paragraph' || block.type === 'heading') {
-    return inlineToPlainText(block.langs[lang]?.content ?? []).trim().length > 0;
-  }
-  if (block.type === 'codeBlock') {
-    return (block.langs[lang]?.text ?? '').trim().length > 0;
-  }
-  return false;
+  const slots = slotsForUnit(block);
+  return !!slots && !isSlotEmpty(slots[lang]);
 }
 
 /**
@@ -206,7 +192,7 @@ export function BlockAction({ editor, doc, lang, activeBlockId, composing, readO
             type="button"
             role="menuitem"
             className="block-action-item"
-            title="Regenerate the translation of this block from the left pane"
+            title="Regenerate the translation of this block from the clicked pane"
             disabled={readOnly || composing || !canRetranslate}
             onClick={retranslate}
           >

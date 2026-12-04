@@ -1,5 +1,5 @@
 interface BannerProps {
-  kind: 'warning' | 'error' | 'info';
+  kind: 'warning' | 'error';
   message: string;
   actions?: Array<{ label: string; title?: string; onClick: () => void; primary?: boolean }>;
   onDismiss?: () => void;

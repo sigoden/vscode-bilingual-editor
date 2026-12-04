@@ -2,7 +2,7 @@
 import { readFile, rm } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import { webviewBuildOptions } from '../../build.config.mjs';
@@ -53,7 +53,6 @@ function waitFor(check: () => boolean, label: string, timeoutMs = 5000): Promise
 function initMessage(): InitMessage {
   return {
     type: 'init',
-    fileName: 'bundle.bilingual.json',
     document: {
       version: 1,
       meta: {
@@ -112,6 +111,10 @@ function initMessage(): InitMessage {
   };
 }
 
+beforeEach(() => {
+  posted.length = 0;
+});
+
 describe('built webview bundle', () => {
   const outfile = path.join(os.tmpdir(), `bilingual-webview-bundle-${process.pid}-${Date.now()}.js`);
   const cssFile = outfile.replace(/\.js$/i, '.css');
@@ -167,10 +170,12 @@ describe('built webview bundle', () => {
       );
 
       expect(errors).toEqual([]);
-      expect(window.document.querySelector('.toolbar-title')).toBeNull();
       expect(
-        window.document.querySelector('button[aria-label="Swap primary and secondary languages"]'),
-      ).toBeNull();
+        window.document.querySelector('input[aria-label="Primary language"]'),
+      ).not.toBeNull();
+      expect(
+        window.document.querySelector('input[aria-label="Secondary language"]'),
+      ).not.toBeNull();
       expect(window.document.querySelectorAll('.pane').length).toBe(2);
       expect(
         window.document.querySelector('.bilingual-placeholder')?.getAttribute('data-placeholder'),

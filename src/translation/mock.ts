@@ -6,31 +6,6 @@ import { parseTableMarkdown, parseTableRowMarkdown } from './units';
 import { TranslationError } from './errors';
 import type { TranslationRequest, TranslationResult, Translator } from './translator';
 
-export interface MockOptions {
-  latencyMs?: number;
-  failureRate?: number;
-}
-
-function delay(ms: number, signal: AbortSignal): Promise<void> {
-  if (ms <= 0) {
-    if (signal.aborted) {
-      return Promise.reject(new DOMException('Aborted', 'AbortError'));
-    }
-    return Promise.resolve();
-  }
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 function hasMark(marks: Mark[] | undefined, type: Mark['type']): boolean {
   return (marks ?? []).some((mark) => mark.type === type);
 }
@@ -77,21 +52,9 @@ function mockCode(source: string, language: string | undefined): string {
 
 export class MockTranslator implements Translator {
   readonly id = 'mock';
-  private calls = 0;
 
-  constructor(private readonly options: MockOptions = {}) {}
-
-  async translate(request: TranslationRequest, signal: AbortSignal): Promise<TranslationResult> {
+  async translate(request: TranslationRequest, _signal: AbortSignal): Promise<TranslationResult> {
     const started = Date.now();
-    const call = this.calls;
-    this.calls += 1;
-    const latency = this.options.latencyMs ?? 0;
-    await delay(latency, signal);
-
-    const failureRate = Math.max(0, Math.min(1, this.options.failureRate ?? 0));
-    if (failureRate > 0 && (call % 100) / 100 < failureRate) {
-      throw new TranslationError('rate_limit', 'Mock provider injected a failure.', true, 429);
-    }
 
     let target: string;
     if (request.unit.kind === 'table-row') {

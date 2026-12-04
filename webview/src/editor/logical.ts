@@ -472,18 +472,3 @@ export function revisionMapFromBlocks(blocks: BlockNode[], lang: LangCode): Map<
   visit(blocks);
   return map;
 }
-
-export function findLogicalById(nodes: LogicalNode[], id: string): LogicalNode | undefined {
-  for (const node of nodes) {
-    if (node.id === id) {
-      return node;
-    }
-    if (node.children) {
-      const found = findLogicalById(node.children, id);
-      if (found) {
-        return found;
-      }
-    }
-  }
-  return undefined;
-}

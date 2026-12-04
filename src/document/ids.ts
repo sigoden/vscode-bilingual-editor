@@ -48,6 +48,16 @@ export function walkBlocks(blocks: BlockNode[], visit: (node: BlockNode, parent:
   walk(blocks, null);
 }
 
+export function findBlock(blocks: BlockNode[], id: string): BlockNode | undefined {
+  let found: BlockNode | undefined;
+  walkBlocks(blocks, (node) => {
+    if (node.id === id) {
+      found = node;
+    }
+  });
+  return found;
+}
+
 export function collectBlockIds(blocks: BlockNode[]): Set<string> {
   const ids = new Set<string>();
   walkBlocks(blocks, (node) => ids.add(node.id));
@@ -75,14 +85,4 @@ export function ensureUniqueIds(blocks: BlockNode[]): { blocks: BlockNode[]; cha
   };
   visit(blocks);
   return { blocks, changed };
-}
-
-export function createUniqueBlockId(used: ReadonlySet<string>): string {
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const id = createBlockId();
-    if (!used.has(id)) {
-      return id;
-    }
-  }
-  return `b_${Date.now().toString(36)}`;
 }

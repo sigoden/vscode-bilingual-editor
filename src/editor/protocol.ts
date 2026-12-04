@@ -6,14 +6,9 @@ import type {
   TranslationErrorCode,
 } from '../document/model';
 import type { EditOp } from '../document/patch';
+import type { ProviderConfig, ProviderKind } from '../translation/translator';
 
-export interface ProviderForm {
-  kind: 'openai-compatible' | 'mock';
-  baseUrl: string;
-  model: string;
-  temperature: number;
-  timeoutMs: number;
-}
+export type ProviderForm = ProviderConfig;
 
 export interface TranslationSettingsView {
   autoTranslate: boolean;
@@ -39,7 +34,7 @@ export interface SettingsView {
 
 export interface ProviderState {
   configured: boolean;
-  kind: 'openai-compatible' | 'mock';
+  kind: ProviderKind;
   paused: boolean;
   reason?: string;
   hasApiKey: boolean;
@@ -51,13 +46,7 @@ export interface QueueState {
   pending: number;
 }
 
-export interface FocusHint {
-  blockId: string;
-  offset: number;
-}
-
 export type StateReason =
-  | 'init'
   | 'external'
   | 'undo'
   | 'redo'
@@ -84,7 +73,6 @@ export interface BaseState {
 export interface InitMessage extends BaseState {
   type: 'init';
   document: BilingualDocument;
-  fileName: string;
 }
 
 export interface StateMessage extends BaseState {
@@ -92,7 +80,6 @@ export interface StateMessage extends BaseState {
   document: BilingualDocument;
   reason: StateReason;
   skipLang?: LangCode;
-  focus?: FocusHint;
 }
 
 export interface BlockUpdateMessage {
@@ -108,7 +95,6 @@ export interface BlockUpdateMessage {
 export interface AckMessage {
   type: 'ack';
   docRevision: number;
-  rejected: string[];
 }
 
 export interface StatusMessage {
@@ -231,19 +217,10 @@ export interface FocusBlockMessage {
   targetLang: LangCode;
 }
 
-export interface RequestStateMessage {
-  type: 'requestState';
-}
-
 export interface CopySourceMessage {
   type: 'copySource';
   unitId: string;
   lang: LangCode;
-}
-
-export interface DismissBannerMessage {
-  type: 'dismissBanner';
-  id: string;
 }
 
 export type WebviewMessage =
@@ -258,9 +235,7 @@ export type WebviewMessage =
   | RevertMessage
   | OpenAsTextMessage
   | FocusBlockMessage
-  | RequestStateMessage
   | CopySourceMessage
-  | DismissBannerMessage
   | SyncFromMarkdownMessage;
 
 export const VIEW_TYPE = 'bilingualEditor.editor';

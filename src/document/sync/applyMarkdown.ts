@@ -669,7 +669,11 @@ export function previewMarkdownSync(
     throw new Error(`Source language ${sourceLang} is not configured for this document.`);
   }
 
-  const imported = markdownToDocument(markdown, { lang: sourceLang, now: options.now });
+  const imported = markdownToDocument(markdown, {
+    lang: sourceLang,
+    secondaryLang: model.meta.secondaryLang,
+    now: options.now,
+  });
   if (imported.blocks.length === 0 && model.blocks.length > 0) {
     throw new EmptyMarkdownSourceError();
   }

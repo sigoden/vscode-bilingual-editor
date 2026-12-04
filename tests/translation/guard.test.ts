@@ -163,6 +163,29 @@ describe('translation guard', () => {
     expect(check(withTakenOverCell(doc))).toBe('target-takeover');
   });
 
+  it('drops a result when a block changes type after preparation', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    const prepared = preparedFor(doc);
+    const check = (model: BilingualDocument) =>
+      checkGuard({ model, prepared, alive: true, currentTaskId: 1, latestTaskId: 1 });
+    expect(check(doc)).toBeNull();
+    expect(check(documentWith([codeBlock('b_one', { en: textSlot('Hello') })]))).toBe('unit-missing');
+    const retypedHeading = documentWith([
+      { id: 'b_one', type: 'heading', attrs: { level: 1 }, langs: { en: slot('Hello') } },
+    ]);
+    expect(check(retypedHeading)).toBe('unit-missing');
+  });
+
+  it('drops a result when the source revision advances after preparation', () => {
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    const prepared = preparedFor(doc);
+    const advanced = documentWith([paragraph('b_one', { en: slot('Hello', { revision: 2 }) })]);
+    expect(
+      checkGuard({ model: advanced, prepared, alive: true, currentTaskId: 1, latestTaskId: 1 }),
+    ).toBe('source-revision-mismatch');
+    expect((advanced.blocks[0] as LeafBlock).langs['zh-CN']).toBeUndefined();
+  });
+
   it('accepts one translated row but rejects an echoed header or delimiter row', () => {
     const doc = rowTableDoc();
     const prepared = preparedFor(doc, 'b_row_body');
@@ -263,6 +286,31 @@ describe('applying validated translation', () => {
       derivedFrom: { lang: 'en', revision: 1 },
     });
     expect(applied.changedBlocks[0]?.id).toBe('b_one');
+  });
+
+  it('keeps block ids stable when a translation is written', () => {
+    const doc = documentWith([
+      paragraph('b_one', { en: slot('Hello') }),
+      {
+        id: 'b_table',
+        type: 'table',
+        children: [
+          {
+            id: 'b_row',
+            type: 'tableRow',
+            children: [{ id: 'b_cell', type: 'tableCell', langs: { en: slot('Cell') } }],
+          },
+        ],
+      },
+    ]);
+    const prepared = preparedFor(doc);
+    const validation = validateUnitOutput(doc, prepared, '你好');
+    expect(validation.ok).toBe(true);
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    expect(applied.model.blocks.map((block) => block.id)).toEqual(['b_one', 'b_table']);
+    expect(applied.changedBlocks.map((block) => block.id)).toEqual(['b_one']);
+    const firstBlock = applied.model.blocks[0];
+    expect(firstBlock?.type === 'paragraph' && Object.keys(firstBlock.langs)).toEqual(['en', 'zh-CN']);
   });
 
   it('keeps the previous target when output is invalid', () => {

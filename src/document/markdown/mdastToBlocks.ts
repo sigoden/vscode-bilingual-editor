@@ -16,6 +16,7 @@ import { markdownStringifier } from '../inline/toMarkdown';
 
 export interface ImportOptions {
   lang: LangCode;
+  secondaryLang: LangCode;
   now?: string;
 }
 
@@ -68,7 +69,7 @@ function leaf(
   };
 }
 
-function textSlot(text: string, lang: LangCode): TextSlot {
+function textSlot(text: string): TextSlot {
   return { text, revision: 1, origin: 'import', derivedFrom: null };
 }
 
@@ -155,9 +156,9 @@ function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): Bl
             id: createBlockId(),
             type: 'image',
             attrs,
-            alt: { [lang]: textSlot(image.alt ?? '', lang) },
+            alt: { [lang]: textSlot(image.alt ?? '') },
             ...(image.title !== null && image.title !== undefined
-              ? { title: { [lang]: textSlot(image.title, lang) } }
+              ? { title: { [lang]: textSlot(image.title) } }
               : {}),
           },
         ];
@@ -246,7 +247,7 @@ export function createImportResult(tree: Root, options: ImportOptions): ImportRe
   return {
     meta: {
       primaryLang: options.lang,
-      secondaryLang: options.lang.toLowerCase().startsWith('en') ? 'zh-CN' : 'en',
+      secondaryLang: options.secondaryLang,
       createdAt: now,
       updatedAt: now,
     },

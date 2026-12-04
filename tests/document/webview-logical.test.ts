@@ -5,7 +5,6 @@ import {
   blocksToLogical,
   editorContentFromModel,
   logicalFromPmDocument,
-  revisionMapFromBlocks,
 } from '../../webview/src/editor/logical';
 import { diffLogical } from '../../webview/src/editor/diff';
 import { documentWith, codeBlock, paragraph, slot, textSlot } from '../factories';

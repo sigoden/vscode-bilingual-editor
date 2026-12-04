@@ -12,10 +12,6 @@ export class TranslationError extends Error {
   }
 }
 
-export function isRetryable(code: TranslationErrorCode): boolean {
-  return code === 'rate_limit' || code === 'timeout' || code === 'network';
-}
-
 export function classifyHttpStatus(status: number): TranslationError {
   if (status === 401 || status === 403) {
     return new TranslationError('auth', 'Provider rejected the credentials.', false, status);
