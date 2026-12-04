@@ -51,6 +51,15 @@ describe('markdown import', () => {
     expect(first && first.type === 'heading' ? first.langs.en?.origin : undefined).toBe('import');
     expect(first && first.type === 'heading' ? first.langs['zh-CN'] : 'missing').toBeUndefined();
   });
+
+  it('imports code block text into the source language slot only', () => {
+    const code = flatten(doc.blocks).find((block) => block.type === 'codeBlock');
+    expect(code && code.type === 'codeBlock' ? code.langs.en?.text : undefined).toBe(
+      'const value = 42;\nconsole.log(value);',
+    );
+    expect(code && code.type === 'codeBlock' ? code.langs.en?.origin : undefined).toBe('import');
+    expect(code && code.type === 'codeBlock' ? code.langs['zh-CN'] : 'missing').toBeUndefined();
+  });
 });
 
 describe('markdown export', () => {
@@ -77,6 +86,7 @@ describe('markdown export', () => {
     const empty = documentToMarkdown(doc, 'zh-CN');
     expect(empty).not.toContain('Building a Reliable Editor');
     expect(empty).not.toContain('A paragraph with');
+    expect(empty).not.toContain('const value = 42;');
     expect(empty).toContain('Raw HTML block');
     expect(empty.trim().length).toBeLessThan(markdown.length);
   });

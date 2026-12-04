@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyEditBatch, canAutoTranslate } from '../../src/document/patch';
 import type { EditOp } from '../../src/document/patch';
-import { documentWith, paragraph, slot, text } from '../factories';
+import { documentWith, codeBlock, paragraph, slot, text, textSlot } from '../factories';
 import type { LeafBlock } from '../../src/document/model';
 
 const context = { primaryLang: 'en', secondaryLang: 'zh-CN' };
@@ -80,11 +80,13 @@ describe('applyEditBatch content', () => {
   });
 });
 
-describe('applyEditBatch shared code block text', () => {
+describe('applyEditBatch code block text', () => {
   const codeDoc = () =>
-    documentWith([{ id: 'b_code', type: 'codeBlock', attrs: { language: 'ts' }, text: 'const a = 1;' }]);
+    documentWith([
+      codeBlock('b_code', { en: textSlot('const a = 1;') }, { language: 'ts' }),
+    ]);
 
-  it('updates the shared text without creating translation work', () => {
+  it('updates the language slot and schedules translation', () => {
     const result = applyEditBatch(
       codeDoc(),
       [
@@ -92,7 +94,7 @@ describe('applyEditBatch shared code block text', () => {
           kind: 'codeBlockText',
           blockId: 'b_code',
           lang: 'en',
-          baseText: 'const a = 1;',
+          baseRevision: 1,
           text: 'const a = 2;',
         },
       ],
@@ -100,14 +102,28 @@ describe('applyEditBatch shared code block text', () => {
     );
     expect(result.accepted).toBe(1);
     expect(result.structural).toBe(false);
-    expect(result.contentChanges).toEqual([]);
-    expect(result.sharedTextBlocks).toEqual(['b_code']);
+    expect(result.contentChanges).toEqual([
+      {
+        blockId: 'b_code',
+        lang: 'en',
+        targetLang: 'zh-CN',
+        revision: 2,
+        mirrored: false,
+        sourceEmpty: false,
+        changedLangs: ['en'],
+      },
+    ]);
     const block = result.model.blocks[0];
-    expect(block?.type === 'codeBlock' ? block.text : undefined).toBe('const a = 2;');
+    expect(block?.type === 'codeBlock' ? block.langs.en : undefined).toMatchObject({
+      text: 'const a = 2;',
+      revision: 2,
+      origin: 'user',
+      derivedFrom: null,
+    });
     expect(block?.type === 'codeBlock' ? block.attrs.language : undefined).toBe('ts');
   });
 
-  it('rejects an edit based on stale code text', () => {
+  it('rejects an edit based on a stale revision', () => {
     const result = applyEditBatch(
       codeDoc(),
       [
@@ -115,23 +131,46 @@ describe('applyEditBatch shared code block text', () => {
           kind: 'codeBlockText',
           blockId: 'b_code',
           lang: 'en',
-          baseText: 'old text',
+          baseRevision: 5,
           text: 'const a = 2;',
         },
       ],
       context,
     );
     expect(result.accepted).toBe(0);
-    expect(result.rejected[0]?.reason).toBe('code-text-conflict');
+    expect(result.rejected[0]?.reason).toBe('stale-revision');
     const block = result.model.blocks[0];
-    expect(block?.type === 'codeBlock' ? block.text : undefined).toBe('const a = 1;');
+    expect(block?.type === 'codeBlock' ? block.langs.en?.text : undefined).toBe('const a = 1;');
+  });
+
+  it('mirrors an emptied code block into the other language', () => {
+    const result = applyEditBatch(
+      codeDoc(),
+      [
+        {
+          kind: 'codeBlockText',
+          blockId: 'b_code',
+          lang: 'en',
+          baseRevision: 1,
+          text: '',
+        },
+      ],
+      context,
+    );
+    expect(result.accepted).toBe(1);
+    const block = result.model.blocks[0];
+    expect(block?.type === 'codeBlock' ? block.langs['zh-CN'] : undefined).toMatchObject({
+      text: '',
+      origin: 'mirror',
+    });
+    expect(result.contentChanges[0]?.mirrored).toBe(true);
   });
 
   it('rejects an edit that does not target a code block', () => {
     const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
     const result = applyEditBatch(
       doc,
-      [{ kind: 'codeBlockText', blockId: 'b_one', lang: 'en', baseText: '', text: 'x' }],
+      [{ kind: 'codeBlockText', blockId: 'b_one', lang: 'en', baseRevision: 1, text: 'x' }],
       context,
     );
     expect(result.accepted).toBe(0);

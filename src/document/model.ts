@@ -62,7 +62,7 @@ export interface ContainerBlock extends BaseNode {
 export interface CodeBlock extends BaseNode {
   type: 'codeBlock';
   attrs: { language?: string; [key: string]: unknown };
-  text: string;
+  langs: Partial<Record<LangCode, TextSlot>>;
 }
 
 export interface HorizontalRuleBlock extends BaseNode {
@@ -155,6 +155,10 @@ export function slotFor(
 
 export function contentFor(leaf: LeafBlock, lang: LangCode): InlineNode[] {
   return leaf.langs[lang]?.content ?? [];
+}
+
+export function codeTextFor(code: CodeBlock, lang: LangCode): string {
+  return code.langs[lang]?.text ?? '';
 }
 
 export function otherLang(

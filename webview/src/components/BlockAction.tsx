@@ -59,7 +59,7 @@ function unitIdFor(doc: BilingualDocument, blockId: string | null): string | und
   if (block.type === 'tableCell') {
     return rowIdForCell(doc, blockId);
   }
-  if (block.type === 'paragraph' || block.type === 'heading' || block.type === 'tableRow') {
+  if (block.type === 'paragraph' || block.type === 'heading' || block.type === 'tableRow' || block.type === 'codeBlock') {
     return blockId;
   }
   return undefined;
@@ -79,6 +79,9 @@ function unitHasText(doc: BilingualDocument, unitId: string, lang: LangCode): bo
   }
   if (block.type === 'paragraph' || block.type === 'heading') {
     return inlineToPlainText(block.langs[lang]?.content ?? []).trim().length > 0;
+  }
+  if (block.type === 'codeBlock') {
+    return (block.langs[lang]?.text ?? '').trim().length > 0;
   }
   return false;
 }

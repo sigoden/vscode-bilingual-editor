@@ -6,7 +6,7 @@ import {
   EmptyMarkdownSourceError,
   previewMarkdownSync,
 } from '../../src/document/sync/applyMarkdown';
-import { documentWith, heading, paragraph, slot } from '../factories';
+import { documentWith, codeBlock, heading, paragraph, slot, textSlot } from '../factories';
 
 const NOW = '2026-02-01T00:00:00.000Z';
 
@@ -41,8 +41,40 @@ describe('markdown source sync', () => {
     expect(result.model.meta.updatedAt).toBe(NOW);
   });
 
-  it('keeps the recorded source Markdown path after a sync', () => {
+  it('syncs code block source text and leaves the target slot for retranslation', () => {
     const model = documentWith([
+      codeBlock(
+        'b_code',
+        {
+          en: textSlot('const a = 1;'),
+          'zh-CN': textSlot('const a = 1;', {
+            origin: 'ai',
+            derivedFrom: { lang: 'en', revision: 1 },
+          }),
+        },
+        { language: 'ts' },
+      ),
+    ]);
+
+    const result = previewMarkdownSync(model, '```ts\nconst a = 2;\n```\n', {
+      sourceLang: 'en',
+      now: NOW,
+    });
+
+    expect(result.changed).toBe(true);
+    const block = result.model.blocks[0];
+    expect(block?.type === 'codeBlock' ? block.langs.en : undefined).toMatchObject({
+      text: 'const a = 2;',
+      revision: 2,
+      origin: 'import',
+      derivedFrom: null,
+    });
+    expect(block?.type === 'codeBlock' ? block.langs['zh-CN']?.text : undefined).toBe('const a = 1;');
+    expect(result.summary.outdated).toBe(1);
+    expect(result.translationUnitIds).toEqual(['b_code']);
+  });
+
+  it('keeps the recorded source Markdown path after a sync', () => {    const model = documentWith([
       paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
     ]);
     model.meta.sourceMarkdownPath = 'docs/source.md';

@@ -17,10 +17,13 @@ export interface OpenAICompatibleOptions {
   fetchImpl?: typeof fetch;
 }
 
-function stripWholeFence(value: string): string {
+function stripWholeFence(value: string, preserve: boolean): string {
   const trimmed = value.trim();
   const match = /^```[^\n]*\n([\s\S]*?)\n```$/.exec(trimmed);
-  return match?.[1] !== undefined ? match[1].trim() : value;
+  if (match?.[1] === undefined) {
+    return value;
+  }
+  return preserve ? match[1] : match[1].trim();
 }
 
 function contentToString(content: unknown): string {
@@ -89,7 +92,7 @@ export class OpenAICompatibleTranslator implements Translator {
     }
 
     return {
-      target: stripWholeFence(content),
+      target: stripWholeFence(content, request.unit.kind === 'code-block'),
       usage: {
         inputTokens: payload.usage?.prompt_tokens,
         outputTokens: payload.usage?.completion_tokens,

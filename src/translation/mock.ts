@@ -1,6 +1,7 @@
 import type { InlineNode, Mark } from '../document/model';
 import { fromMarkdownInline } from '../document/inline/fromMarkdown';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
+import { commentSyntaxFor, mapCommentBodies } from '../document/code/comments';
 import { parseTableMarkdown, parseTableRowMarkdown } from './units';
 import { TranslationError } from './errors';
 import type { TranslationRequest, TranslationResult, Translator } from './translator';
@@ -58,6 +59,22 @@ function mockInline(source: string, targetLang: string): string {
   return `[${targetLang}] ${inlineToMarkdown(nodes)}`.trim();
 }
 
+function wrapCommentBody(body: string): string {
+  return body
+    .split('\n')
+    .map((line) => {
+      const leading = /^\s*/.exec(line)?.[0] ?? '';
+      const trailing = /\s*$/.exec(line)?.[0] ?? '';
+      const core = line.slice(leading.length, line.length - trailing.length);
+      return core.length > 0 ? `${leading}«${core}»${trailing}` : line;
+    })
+    .join('\n');
+}
+
+function mockCode(source: string, language: string | undefined): string {
+  return mapCommentBodies(source, commentSyntaxFor(language), wrapCommentBody);
+}
+
 export class MockTranslator implements Translator {
   readonly id = 'mock';
   private calls = 0;
@@ -105,6 +122,10 @@ export class MockTranslator implements Translator {
       target = lines.join('\n');
     } else if (request.unit.kind === 'image-alt') {
       target = mockInline(request.source, request.targetLang);
+    } else if (request.unit.kind === 'code-block') {
+      const language =
+        typeof request.unit.attrs?.language === 'string' ? request.unit.attrs.language : undefined;
+      target = mockCode(request.source, language);
     } else {
       target = mockInline(request.source, request.targetLang);
     }

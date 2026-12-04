@@ -1,4 +1,12 @@
-import type { BlockStatus, ImageBlock, LangCode, LeafBlock, TranslationErrorCode } from './model';
+import type {
+  BlockStatus,
+  CodeBlock,
+  ImageBlock,
+  LangCode,
+  LeafBlock,
+  TextSlot,
+  TranslationErrorCode,
+} from './model';
 
 export type RuntimeStatus = 'pending' | 'translating' | 'error';
 
@@ -78,8 +86,8 @@ export function deriveStatus(
   return 'outdated';
 }
 
-export function deriveImageStatus(
-  image: ImageBlock,
+function deriveTextSlotStatus(
+  slots: Partial<Record<LangCode, TextSlot>>,
   primaryLang: LangCode,
   secondaryLang: LangCode,
   runtime?: RuntimeBlockState,
@@ -89,8 +97,8 @@ export function deriveImageStatus(
     return overlay;
   }
 
-  const primarySlot = image.alt[primaryLang];
-  const secondarySlot = image.alt[secondaryLang];
+  const primarySlot = slots[primaryLang];
+  const secondarySlot = slots[secondaryLang];
   const primaryEmpty = !primarySlot || primarySlot.text.trim().length === 0;
   const secondaryEmpty = !secondarySlot || secondarySlot.text.trim().length === 0;
   if (primaryEmpty || secondaryEmpty) {
@@ -107,6 +115,24 @@ export function deriveImageStatus(
     return 'synced';
   }
   return primarySlot?.origin === 'user' || secondarySlot?.origin === 'user' ? 'manual' : 'outdated';
+}
+
+export function deriveImageStatus(
+  image: ImageBlock,
+  primaryLang: LangCode,
+  secondaryLang: LangCode,
+  runtime?: RuntimeBlockState,
+): BlockStatus {
+  return deriveTextSlotStatus(image.alt, primaryLang, secondaryLang, runtime);
+}
+
+export function deriveCodeBlockStatus(
+  code: CodeBlock,
+  primaryLang: LangCode,
+  secondaryLang: LangCode,
+  runtime?: RuntimeBlockState,
+): BlockStatus {
+  return deriveTextSlotStatus(code.langs, primaryLang, secondaryLang, runtime);
 }
 
 export function countStatuses(statuses: Iterable<BlockStatus>): Record<BlockStatus, number> {

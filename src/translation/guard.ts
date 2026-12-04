@@ -1,6 +1,7 @@
 import type { BlockNode, BilingualDocument, ImageBlock, InlineNode, LeafBlock, TextSlot } from '../document/model';
 import { inlineToPlainText, isLeafBlock, plainTextToInline } from '../document/model';
 import { walkBlocks } from '../document/ids';
+import { commentSyntaxFor, sameCodeSkeleton } from '../document/code/comments';
 import { inlineToMarkdown } from '../document/inline/toMarkdown';
 import { validateInlineTranslation, checkLengthDeviation } from '../document/inline/validate';
 import { canAutoTranslate } from '../document/patch';
@@ -60,6 +61,9 @@ export function checkGuard(input: GuardInput): GuardFailure | null {
   if (input.prepared.unit.kind === 'image-alt' && nodes.some((node) => node.type !== 'image')) {
     return 'unit-missing';
   }
+  if (input.prepared.unit.kind === 'code-block' && nodes.some((node) => node.type !== 'codeBlock')) {
+    return 'unit-missing';
+  }
   if (
     (input.prepared.unit.kind === 'table' || input.prepared.unit.kind === 'table-row') &&
     nodes.some((node) => node.type !== 'tableCell')
@@ -76,6 +80,9 @@ export function checkGuard(input: GuardInput): GuardFailure | null {
     if (node.type === 'image') {
       sourceRevisions.push(node.alt[input.prepared.request.sourceLang]?.revision ?? 0);
       targetRevisions.push(node.alt[input.prepared.request.targetLang]?.revision ?? 0);
+    } else if (node.type === 'codeBlock') {
+      sourceRevisions.push(node.langs[input.prepared.request.sourceLang]?.revision ?? 0);
+      targetRevisions.push(node.langs[input.prepared.request.targetLang]?.revision ?? 0);
     } else if (isLeafBlock(node)) {
       sourceRevisions.push(node.langs[input.prepared.request.sourceLang]?.revision ?? 0);
       targetRevisions.push(node.langs[input.prepared.request.targetLang]?.revision ?? 0);
@@ -121,11 +128,47 @@ export interface OutputValidation {
   value?: ValidatedOutput;
 }
 
+function stripCodeFence(value: string): string {
+  const fenced = /^\s*```[^\n]*\n([\s\S]*?)\n?```\s*$/.exec(value);
+  if (fenced && fenced[1] !== undefined) {
+    return fenced[1];
+  }
+  const tildes = /^\s*~~~[^\n]*\n([\s\S]*?)\n?~~~\s*$/.exec(value);
+  if (tildes && tildes[1] !== undefined) {
+    return tildes[1];
+  }
+  return value;
+}
+
+function trimBlankLines(value: string): string {
+  return value.replace(/^\n+/, '').replace(/\n+$/, '');
+}
+
 export function validateUnitOutput(
   model: BilingualDocument,
   prepared: PreparedRequest,
   output: string,
 ): OutputValidation {
+  if (prepared.unit.kind === 'code-block') {
+    const node = findNode(model, prepared.unit.id);
+    if (!node || node.type !== 'codeBlock') {
+      return { ok: false, reason: 'code-missing' };
+    }
+    const source = node.langs[prepared.request.sourceLang]?.text ?? '';
+    const candidate = trimBlankLines(stripCodeFence(output));
+    if (candidate.trim().length === 0) {
+      if (source.trim().length === 0) {
+        return { ok: true, value: { kind: 'text', text: '' } };
+      }
+      return { ok: false, reason: 'empty-output' };
+    }
+    const syntax = commentSyntaxFor(node.attrs.language);
+    if (!sameCodeSkeleton(source, candidate, syntax)) {
+      return { ok: false, reason: 'code-skeleton-mismatch' };
+    }
+    return { ok: true, value: { kind: 'text', text: candidate } };
+  }
+
   if (prepared.unit.kind === 'image-alt') {
     const trimmed = output.trim();
     if (!trimmed) {
@@ -270,6 +313,14 @@ export function sourceAsValidatedOutput(
     return node && isLeafBlock(node) ? cloneModel(node.langs[sourceLang]?.content ?? []) : null;
   };
 
+  if (prepared.unit.kind === 'code-block') {
+    const code = findNode(model, prepared.unit.id);
+    if (code?.type !== 'codeBlock') {
+      return { ok: false, reason: 'code-missing' };
+    }
+    return { ok: true, value: { kind: 'text', text: code.langs[sourceLang]?.text ?? '' } };
+  }
+
   if (prepared.unit.kind === 'image-alt') {
     const image = findNode(model, prepared.unit.id);
     if (image?.type !== 'image') {
@@ -333,6 +384,26 @@ export function applyValidatedTranslation(
   const root = cloneModel(model);
   const changed: BlockNode[] = [];
   const targetLang = prepared.request.targetLang;
+
+  if (prepared.unit.kind === 'code-block' && value.kind === 'text') {
+    const node = findNode(root, prepared.unit.blockIds[0] ?? '');
+    if (node?.type === 'codeBlock') {
+      if (prepared.force || canAutoTranslate(node, targetLang)) {
+        const existing = node.langs[targetLang];
+        node.langs[targetLang] = {
+          text: value.text,
+          revision: (existing?.revision ?? 0) + 1,
+          origin: 'ai',
+          derivedFrom: {
+            lang: prepared.request.sourceLang,
+            revision: prepared.sourceRevisions[0] ?? 0,
+          },
+        };
+        changed.push(node);
+      }
+    }
+    return { model: root, changedBlocks: changed, targetLang };
+  }
 
   if (prepared.unit.kind === 'image-alt' && value.kind === 'text') {
     for (const blockId of prepared.unit.blockIds) {
@@ -431,6 +502,9 @@ export function sourceRevisionFor(
 ): number {
   if (node.type === 'image') {
     return node.alt[lang]?.revision ?? 0;
+  }
+  if (node.type === 'codeBlock') {
+    return node.langs[lang]?.revision ?? 0;
   }
   return isLeafBlock(node) ? node.langs[lang]?.revision ?? 0 : 0;
 }

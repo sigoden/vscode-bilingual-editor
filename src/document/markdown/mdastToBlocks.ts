@@ -206,7 +206,14 @@ function convertFlow(node: RootContent, lang: LangCode, blankBefore = false): Bl
           id: createBlockId(),
           type: 'codeBlock',
           attrs,
-          text: node.value,
+          langs: {
+            [lang]: {
+              text: node.value,
+              revision: 1,
+              origin: 'import',
+              derivedFrom: null,
+            },
+          },
         },
       ];
     }

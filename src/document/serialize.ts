@@ -149,7 +149,7 @@ export function serializeBlock(node: BlockNode): Record<string, unknown> {
     if (!result.attrs) {
       result.attrs = {};
     }
-    result.text = node.text;
+    result.langs = serializeTextSlotMap(node.langs) ?? {};
   } else if (node.type === 'image') {
     result.alt = serializeTextSlotMap(node.alt) ?? {};
     const title = serializeTextSlotMap(node.title);

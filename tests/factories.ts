@@ -1,10 +1,12 @@
 import type {
   BilingualDocument,
   BlockNode,
+  CodeBlock,
   InlineNode,
   LangSlot,
   LeafBlock,
   SlotOrigin,
+  TextSlot,
 } from '../src/document/model';
 
 export function text(value: string): InlineNode[] {
@@ -25,6 +27,26 @@ export function slot(
 
 export function paragraph(id: string, langs: LeafBlock['langs']): LeafBlock {
   return { id, type: 'paragraph', langs };
+}
+
+export function textSlot(
+  value: string,
+  options: { revision?: number; origin?: SlotOrigin; derivedFrom?: TextSlot['derivedFrom'] } = {},
+): TextSlot {
+  return {
+    text: value,
+    revision: options.revision ?? 1,
+    origin: options.origin ?? 'import',
+    derivedFrom: options.derivedFrom ?? null,
+  };
+}
+
+export function codeBlock(
+  id: string,
+  langs: CodeBlock['langs'],
+  attrs: CodeBlock['attrs'] = {},
+): CodeBlock {
+  return { id, type: 'codeBlock', attrs, langs };
 }
 
 export function heading(id: string, level: number, langs: LeafBlock['langs']): LeafBlock {

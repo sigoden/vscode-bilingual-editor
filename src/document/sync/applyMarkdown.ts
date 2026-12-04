@@ -116,7 +116,7 @@ function sourceSignature(node: BlockNode, lang: LangCode): string {
     return `image|${node.alt[lang]?.text ?? ''}|${node.title?.[lang]?.text ?? ''}`;
   }
   if (node.type === 'codeBlock') {
-    return `codeBlock|${node.text}`;
+    return `codeBlock|${node.langs[lang]?.text ?? ''}`;
   }
   if (node.type === 'horizontalRule') {
     return 'horizontalRule';
@@ -216,7 +216,7 @@ function countBlocks(node: BlockNode): number {
 }
 
 function collectTranslationBlocks(node: BlockNode, blocks: Set<string>): void {
-  if (node.type === 'image' || isLeafBlock(node)) {
+  if (node.type === 'image' || node.type === 'codeBlock' || isLeafBlock(node)) {
     blocks.add(node.id);
     return;
   }
@@ -248,7 +248,7 @@ function collectTranslationUnitIds(blocks: BlockNode[], changed: ReadonlySet<str
         }
         continue;
       }
-      if (node.type === 'image') {
+      if (node.type === 'image' || node.type === 'codeBlock') {
         if (changed.has(node.id)) {
           units.push(node.id);
         }
@@ -315,6 +315,19 @@ function countOutdated(model: BilingualDocument, sourceLang: LangCode): number {
       if (node.type === 'image') {
         const source = node.alt[sourceLang];
         const target = node.alt[targetLang];
+        if (
+          target &&
+          target.text.trim().length > 0 &&
+          target.origin !== 'user' &&
+          !isLinked(target, sourceLang, source?.revision ?? 0)
+        ) {
+          count += 1;
+        }
+        continue;
+      }
+      if (node.type === 'codeBlock') {
+        const source = node.langs[sourceLang];
+        const target = node.langs[targetLang];
         if (
           target &&
           target.text.trim().length > 0 &&
@@ -470,19 +483,44 @@ function mergeImage(
 function mergeCodeBlock(
   oldNode: CodeBlock,
   newNode: CodeBlock,
+  lang: LangCode,
   stats: SyncStats,
 ): CodeBlock {
   const merged = cloneModel(oldNode);
   merged.attrs = cloneModel(newNode.attrs);
-  merged.text = newNode.text;
-  if (
-    oldNode.text !== newNode.text ||
-    matchAttrsKey(oldNode) !== matchAttrsKey(newNode)
-  ) {
+
+  const oldSlot = oldNode.langs[lang];
+  const newSlot = newNode.langs[lang];
+  let contentChanged = false;
+  if (newSlot) {
+    if (oldSlot?.text !== newSlot.text) {
+      merged.langs[lang] = {
+        text: newSlot.text,
+        revision: (oldSlot?.revision ?? 0) + 1,
+        origin: 'import',
+        derivedFrom: null,
+      };
+      contentChanged = true;
+    }
+  } else if (oldSlot) {
+    merged.langs[lang] = {
+      text: '',
+      revision: oldSlot.revision + 1,
+      origin: 'import',
+      derivedFrom: null,
+    };
+    contentChanged = true;
+  }
+
+  const changed = contentChanged || matchAttrsKey(oldNode) !== matchAttrsKey(newNode);
+  if (changed) {
     stats.updated += 1;
     stats.changed = true;
   } else {
     stats.unchanged += 1;
+  }
+  if (contentChanged) {
+    stats.translationBlocks.add(merged.id);
   }
   return merged;
 }
@@ -529,7 +567,7 @@ function mergeMatched(
     return mergeImage(oldNode, newNode, lang, stats);
   }
   if (oldNode.type === 'codeBlock' && newNode.type === 'codeBlock') {
-    return mergeCodeBlock(oldNode, newNode, stats);
+    return mergeCodeBlock(oldNode, newNode, lang, stats);
   }
   if (oldNode.type === 'raw' && newNode.type === 'raw') {
     return mergeRawBlock(oldNode, newNode, stats);

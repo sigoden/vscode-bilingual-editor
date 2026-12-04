@@ -124,6 +124,17 @@ export function collectUnits(model: BilingualDocument): TranslationUnit[] {
         }
         continue;
       }
+      if (node.type === 'codeBlock') {
+        units.push({
+          id: node.id,
+          kind: 'code-block',
+          blockIds: [node.id],
+          blockType: 'codeBlock',
+          attrs: node.attrs,
+          order: order++,
+        });
+        continue;
+      }
       if (node.type === 'image') {
         if (Object.keys(node.alt).length > 0) {
           units.push({
@@ -329,6 +340,13 @@ export function unitSourceText(
   unit: TranslationUnit,
   lang: LangCode,
 ): string | null {
+  if (unit.kind === 'code-block') {
+    const node = findNode(model, unit.id);
+    if (!node || node.type !== 'codeBlock') {
+      return null;
+    }
+    return node.langs[lang]?.text ?? '';
+  }
   if (unit.kind === 'leaf') {
     const node = findNode(model, unit.id);
     if (!node || !isLeafBlock(node)) {
@@ -385,6 +403,9 @@ export function buildUnitSnapshot(
     if (node.type === 'image') {
       sourceRevisions.push(node.alt[sourceLang]?.revision ?? 0);
       targetRevisions.push(node.alt[targetLang]?.revision ?? 0);
+    } else if (node.type === 'codeBlock') {
+      sourceRevisions.push(node.langs[sourceLang]?.revision ?? 0);
+      targetRevisions.push(node.langs[targetLang]?.revision ?? 0);
     } else if (isLeafBlock(node)) {
       sourceRevisions.push(node.langs[sourceLang]?.revision ?? 0);
       targetRevisions.push(node.langs[targetLang]?.revision ?? 0);

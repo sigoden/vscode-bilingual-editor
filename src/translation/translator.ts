@@ -1,6 +1,6 @@
 import type { BlockType, LangCode } from '../document/model';
 
-export type TranslationUnitKind = 'leaf' | 'table' | 'table-row' | 'image-alt';
+export type TranslationUnitKind = 'leaf' | 'table' | 'table-row' | 'image-alt' | 'code-block';
 
 export interface TableUnitMetadata {
   rowIndex: number;

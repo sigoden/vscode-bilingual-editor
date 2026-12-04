@@ -16,7 +16,7 @@ export type EditOp =
       kind: 'codeBlockText';
       blockId: string;
       lang: LangCode;
-      baseText: string;
+      baseRevision: number;
       text: string;
     }
   | { kind: 'insert'; parentId: string | null; index: number; node: BlockNode }
@@ -57,8 +57,6 @@ export interface ApplyResult {
   rejected: RejectedOp[];
   changedBlocks: string[];
   contentChanges: ContentChange[];
-  /** Blocks whose language-independent shared text changed (e.g. code blocks). */
-  sharedTextBlocks: string[];
 }
 
 function findNode(root: BilingualDocument, id: string): BlockNode | undefined {
@@ -302,12 +300,13 @@ function applyContent(
 }
 
 /**
- * Code block text is shared by both panes and has no per-language revision.
- * It is guarded by the text the webview based its edit on instead.
+ * Code blocks keep one text slot per language. The guard is the slot revision
+ * the webview based its edit on.
  */
 function applyCodeBlockText(
   root: BilingualDocument,
   op: Extract<EditOp, { kind: 'codeBlockText' }>,
+  ctx: ApplyContext,
   result: ApplyResult,
 ): boolean {
   const node = findNode(root, op.blockId);
@@ -315,16 +314,53 @@ function applyCodeBlockText(
     result.rejected.push({ op, reason: 'not-code-block' });
     return false;
   }
-  if (node.text !== op.baseText) {
-    result.rejected.push({ op, reason: 'code-text-conflict' });
+
+  const existing = node.langs[op.lang];
+  if (existing) {
+    if (existing.revision !== op.baseRevision) {
+      result.rejected.push({ op, reason: 'stale-revision' });
+      return false;
+    }
+    if (existing.text === op.text) {
+      return true;
+    }
+  } else if (op.baseRevision !== 0) {
+    result.rejected.push({ op, reason: 'missing-slot' });
     return false;
   }
-  if (node.text === op.text) {
-    return true;
+
+  const revision = (existing?.revision ?? 0) + 1;
+  node.langs[op.lang] = {
+    text: op.text,
+    revision,
+    origin: 'user',
+    derivedFrom: null,
+  };
+
+  const targetLang = otherLang({ meta: ctx }, op.lang);
+  const empty = op.text.trim().length === 0;
+  let mirrored = false;
+  if (empty) {
+    const targetSlot = node.langs[targetLang];
+    node.langs[targetLang] = {
+      text: '',
+      revision: (targetSlot?.revision ?? 0) + 1,
+      origin: 'mirror',
+      derivedFrom: { lang: op.lang, revision },
+    };
+    mirrored = true;
   }
-  node.text = op.text;
+
   result.changedBlocks.push(op.blockId);
-  result.sharedTextBlocks.push(op.blockId);
+  result.contentChanges.push({
+    blockId: op.blockId,
+    lang: op.lang,
+    targetLang,
+    revision,
+    mirrored,
+    sourceEmpty: empty,
+    changedLangs: mirrored ? [op.lang, targetLang] : [op.lang],
+  });
   return true;
 }
 
@@ -346,13 +382,12 @@ export function applyEditBatch(
     rejected: [],
     changedBlocks: [],
     contentChanges: [],
-    sharedTextBlocks: [],
   };
 
   const structuralOps = ops.filter(
     (op) => op.kind !== 'content' && op.kind !== 'codeBlockText',
   );
-  const sharedTextOps = ops.filter(
+  const codeTextOps = ops.filter(
     (op): op is Extract<EditOp, { kind: 'codeBlockText' }> => op.kind === 'codeBlockText',
   );
   const contentOps = ops.filter((op): op is Extract<EditOp, { kind: 'content' }> => op.kind === 'content');
@@ -364,8 +399,8 @@ export function applyEditBatch(
     }
   }
 
-  for (const op of sharedTextOps) {
-    if (applyCodeBlockText(root, op, result)) {
+  for (const op of codeTextOps) {
+    if (applyCodeBlockText(root, op, ctx, result)) {
       result.accepted += 1;
     }
   }
@@ -387,11 +422,21 @@ export function applyEditBatch(
  * already derived from the other side. A manual or imported translation is
  * left alone until the user explicitly retranslates it.
  */
-export function canAutoTranslate(leaf: BlockNode, targetLang: LangCode): boolean {
-  if (!isLeafBlock(leaf)) {
+export function canAutoTranslate(block: BlockNode, targetLang: LangCode): boolean {
+  if (block.type === 'codeBlock') {
+    const target = block.langs[targetLang];
+    if (!target) {
+      return true;
+    }
+    if (target.text.trim().length === 0) {
+      return true;
+    }
+    return target.derivedFrom !== null;
+  }
+  if (!isLeafBlock(block)) {
     return false;
   }
-  const target = leaf.langs[targetLang];
+  const target = block.langs[targetLang];
   if (!target) {
     return true;
   }

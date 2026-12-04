@@ -44,7 +44,7 @@ function contentEqual(a: InlineNode[] | undefined, b: InlineNode[] | undefined):
 }
 
 function collectAddedLeaves(node: LogicalNode, output: LogicalNode[]): void {
-  if (isLeafType(node.type)) {
+  if (isLeafType(node.type) || node.type === 'codeBlock') {
     output.push(node);
   }
   for (const child of node.children ?? []) {
@@ -107,8 +107,9 @@ export function diffLogical(
 
   const attrsOps: EditOp[] = [];
   const retypeOps: EditOp[] = [];
-  const sharedTextOps: EditOp[] = [];
+  const codeTextOps: EditOp[] = [];
   const additionalStructural: EditOp[] = [];
+  const revisionUpdates = new Map<string, number>();
   for (const entry of nextFlat) {
     const previousEntry = prevById.get(entry.node.id);
     if (!previousEntry) {
@@ -133,32 +134,35 @@ export function diffLogical(
           index: entry.index,
           node: blockNodeFromLogical(entry.node, lang),
         });
+        if (entry.node.type === 'codeBlock') {
+          revisionUpdates.set(entry.node.id, 1);
+        }
       }
       continue;
     }
     if (!attrsEqual(previousEntry.node.attrs, entry.node.attrs)) {
       attrsOps.push({ kind: 'attrs', blockId: entry.node.id, patch: entry.node.attrs });
     }
-    // Code block text is shared by both panes and is not a translation unit.
-    // Emit a dedicated op so the host can update the model and broadcast it to
-    // both panes; a plain text edit would otherwise produce no op at all.
+    // Code block text has one slot per language. Emit a dedicated op so the
+    // host can update the slot revision and schedule translation.
     if (
       entry.node.type === 'codeBlock' &&
       previousEntry.node.type === 'codeBlock' &&
       (previousEntry.node.text ?? '') !== (entry.node.text ?? '')
     ) {
-      sharedTextOps.push({
+      const baseRevision = revisionMap.get(entry.node.id) ?? 0;
+      codeTextOps.push({
         kind: 'codeBlockText',
         blockId: entry.node.id,
         lang,
-        baseText: previousEntry.node.text ?? '',
+        baseRevision,
         text: entry.node.text ?? '',
       });
+      revisionUpdates.set(entry.node.id, baseRevision + 1);
     }
   }
 
   const contentOps: EditOp[] = [];
-  const revisionUpdates = new Map<string, number>();
   for (const entry of nextFlat) {
     if (!isLeafType(entry.node.type)) {
       continue;
@@ -166,7 +170,11 @@ export function diffLogical(
     const previousEntry = prevById.get(entry.node.id);
     if (previousEntry) {
       if (!contentEqual(previousEntry.node.content, entry.node.content)) {
-        const baseRevision = revisionMap.get(entry.node.id) ?? 0;
+        // A block that used to be another type has no content slot yet, so the
+        // edit starts from revision 0 instead of the previous block's revision.
+        const baseRevision = isLeafType(previousEntry.node.type)
+          ? revisionMap.get(entry.node.id) ?? 0
+          : 0;
         contentOps.push({
           kind: 'content',
           blockId: entry.node.id,
@@ -183,6 +191,10 @@ export function diffLogical(
     const leaves: LogicalNode[] = [];
     collectAddedLeaves(addition.node, leaves);
     for (const leaf of leaves) {
+      if (leaf.type === 'codeBlock') {
+        revisionUpdates.set(leaf.id, 1);
+        continue;
+      }
       contentOps.push({
         kind: 'content',
         blockId: leaf.id,
@@ -217,7 +229,7 @@ export function diffLogical(
   ops.push(...additionalStructural);
   ops.push(...retypeOps);
   ops.push(...attrsOps);
-  ops.push(...sharedTextOps);
+  ops.push(...codeTextOps);
   ops.push(...contentOps);
 
   return { ops, revisionUpdates };

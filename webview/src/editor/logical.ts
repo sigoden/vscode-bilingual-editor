@@ -7,6 +7,7 @@ import type {
   Mark,
   MarkType,
 } from '../../../src/document/model';
+import { codeTextFor } from '../../../src/document/model';
 import type { PMDocument, PMNode } from './schema';
 
 const MARK_ORDER: Record<string, number> = {
@@ -277,7 +278,7 @@ function blockToLogical(lang: LangCode, node: BlockNode): LogicalNode {
         ...(typeof node.attrs.height === 'number' ? { height: node.attrs.height } : {}),
       };
     case 'codeBlock':
-      return { id: node.id, type: 'codeBlock', attrs, text: node.text };
+      return { id: node.id, type: 'codeBlock', attrs, text: codeTextFor(node, lang) };
     case 'horizontalRule':
       return { id: node.id, type: 'horizontalRule', attrs };
     case 'raw':
@@ -399,7 +400,14 @@ export function blockNodeFromLogical(node: LogicalNode, lang: LangCode): BlockNo
         id: node.id,
         type: 'codeBlock',
         attrs: { ...(attrs ?? {}), ...(node.attrs.language ? { language: String(node.attrs.language) } : {}) },
-        text: node.text ?? '',
+        langs: {
+          [lang]: {
+            text: node.text ?? '',
+            revision: 1,
+            origin: 'user',
+            derivedFrom: null,
+          },
+        },
       };
     case 'horizontalRule':
       return { id: node.id, type: 'horizontalRule', ...(attrs ? { attrs } : {}) };
@@ -453,6 +461,8 @@ export function revisionMapFromBlocks(blocks: BlockNode[], lang: LangCode): Map<
         map.set(node.id, node.langs[lang]?.revision ?? 0);
       } else if (node.type === 'image') {
         map.set(node.id, node.alt[lang]?.revision ?? 0);
+      } else if (node.type === 'codeBlock') {
+        map.set(node.id, node.langs[lang]?.revision ?? 0);
       }
       if ('children' in node) {
         visit(node.children);
