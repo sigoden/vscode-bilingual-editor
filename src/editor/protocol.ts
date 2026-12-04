@@ -43,6 +43,12 @@ export interface QueueState {
   running: number;
   maxConcurrency: number;
   pending: number;
+  /** Work items finished in the current translation batch, including failures. */
+  completed: number;
+  /** High-water mark of work items seen in the current batch. Zero means no batch. */
+  total: number;
+  /** Work items that exhausted their retries in the current batch. */
+  failed: number;
 }
 
 export type StateReason =

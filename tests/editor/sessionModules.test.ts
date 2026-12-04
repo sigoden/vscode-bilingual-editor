@@ -26,7 +26,7 @@ function baseState(): BaseState {
       language: { primaryLang: 'en', secondLang: 'zh-CN' },
       ui: { showBlockBadges: true },
     },
-    queue: { running: 0, maxConcurrency: 4, pending: 0 },
+    queue: { running: 0, maxConcurrency: 4, pending: 0, completed: 0, total: 0, failed: 0 },
   };
 }
 

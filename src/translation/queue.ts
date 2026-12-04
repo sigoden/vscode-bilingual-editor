@@ -44,6 +44,8 @@ export interface QueueOptions {
   onResult: (prepared: PreparedRequest, result: TranslationResult, taskId: number) => void;
   onError?: (unitId: string, targetLang: string, error: TranslationError) => void;
   onCircuitChange?: (state: CircuitState) => void;
+  /** Fired once whenever the queue settles back to no running or pending work. */
+  onIdle?: () => void;
 }
 
 interface CachedResult {
@@ -63,6 +65,9 @@ export class TranslationQueue {
   private paused = false;
   private pumpQueued = false;
   private circuitReason: string | undefined;
+  private batchCompleted = 0;
+  private batchTotal = 0;
+  private batchFailed = 0;
 
   constructor(private readonly options: QueueOptions) {
     this.cacheSize = options.cacheSize ?? 500;
@@ -92,9 +97,30 @@ export class TranslationQueue {
     return [...this.tasks.values()].filter((task) => !task.running).length;
   }
 
+  /** Work items finished in the current batch, including final failures. */
+  get completedCount(): number {
+    return this.batchCompleted;
+  }
+
+  /**
+   * High-water mark of work items seen in the current batch. It may grow while
+   * new work joins, but never drops mid-batch, so progress cannot exceed 100%.
+   */
+  get totalCount(): number {
+    return this.batchTotal;
+  }
+
+  /** Work items that exhausted their retries in the current batch. */
+  get failedCount(): number {
+    return this.batchFailed;
+  }
+
   enqueue(job: QueueJob): number {
     if (this.disposed) {
       return -1;
+    }
+    if (this.running === 0 && this.tasks.size === 0) {
+      this.resetProgress();
     }
     const key = this.key(job.unitId, job.targetLang);
     const existing = this.tasks.get(key);
@@ -121,6 +147,7 @@ export class TranslationQueue {
       timedOut: false,
     };
     this.tasks.set(key, task);
+    this.raiseTotal();
     this.options.onStatus(job.unitId, job.targetLang, 'pending');
     const debounce = job.debounceMs ?? this.options.debounceMs;
     task.timer = setTimeout(() => {
@@ -149,7 +176,9 @@ export class TranslationQueue {
     }
     task.controller?.abort();
     this.tasks.delete(key);
+    this.batchCompleted += 1;
     this.options.onStatus(unitId, targetLang, 'done');
+    this.settle();
   }
 
   cancelAll(): void {
@@ -161,6 +190,10 @@ export class TranslationQueue {
       task.controller?.abort();
     }
     this.tasks.clear();
+    this.resetProgress();
+    if (!this.disposed) {
+      this.options.onIdle?.();
+    }
   }
 
   resume(): void {
@@ -290,6 +323,7 @@ export class TranslationQueue {
     } finally {
       this.running -= 1;
       this.pump();
+      this.settle();
     }
   }
 
@@ -301,6 +335,7 @@ export class TranslationQueue {
     if (this.tasks.get(task.key) === task) {
       this.tasks.delete(task.key);
       if (success) {
+        this.batchCompleted += 1;
         this.options.onStatus(task.unitId, task.targetLang, 'done');
       }
     }
@@ -311,16 +346,42 @@ export class TranslationQueue {
   private finishTask(task: Task, error: TranslationError): void {
     task.running = false;
     task.controller = undefined;
-    if (this.tasks.get(task.key) === task) {
+    const latest = this.tasks.get(task.key) === task;
+    if (latest) {
       this.tasks.delete(task.key);
     }
     if (error.code !== 'cancelled') {
+      if (latest) {
+        this.batchCompleted += 1;
+        this.batchFailed += 1;
+      }
       this.options.onStatus(task.unitId, task.targetLang, 'error', error);
       this.options.onError?.(task.unitId, task.targetLang, error);
       this.breaker.recordFailure(error.code);
     } else {
       this.options.onStatus(task.unitId, task.targetLang, 'done');
     }
+  }
+
+  private raiseTotal(): void {
+    const active = this.batchCompleted + this.tasks.size;
+    if (active > this.batchTotal) {
+      this.batchTotal = active;
+    }
+  }
+
+  private resetProgress(): void {
+    this.batchCompleted = 0;
+    this.batchTotal = 0;
+    this.batchFailed = 0;
+  }
+
+  /** Notifies once no work remains, leaving the final batch counts for the UI. */
+  private settle(): void {
+    if (this.disposed || this.running > 0 || this.tasks.size > 0) {
+      return;
+    }
+    this.options.onIdle?.();
   }
 
   private cacheKey(prepared: PreparedRequest): string {

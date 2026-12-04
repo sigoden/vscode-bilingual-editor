@@ -82,7 +82,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   errors: {},
   settings: null,
   provider: null,
-  queue: { running: 0, maxConcurrency: 4, pending: 0 },
+  queue: { running: 0, maxConcurrency: 4, pending: 0, completed: 0, total: 0, failed: 0 },
   invalid: false,
   readOnly: false,
   readOnlyReason: undefined,

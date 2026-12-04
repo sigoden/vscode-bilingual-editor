@@ -1,11 +1,72 @@
+import { useEffect, useRef, useState } from 'react';
 import type { BlockStatus, BilingualDocument } from '../../../src/document/model';
 import { countStatuses } from '../../../src/document/status';
 import { unitIds } from '../../../src/document/units';
+import type { QueueState } from '../bridge/messages';
+
+/** How long the finished state stays visible before the fill fades out. */
+const HOLD_MS = 2000;
+
+type BatchPhase = 'hidden' | 'active' | 'complete' | 'failed';
+
+interface BatchProgress {
+  phase: BatchPhase;
+  percent: number;
+  failed: number;
+}
+
+/**
+ * Derives the document-wide batch state from the queue counters. Single-unit
+ * translations stay hidden, and a finished batch keeps its confirmation for a
+ * short hold so "done" is distinguishable from "still translating".
+ */
+function useBatchProgress(queue: QueueState): BatchProgress {
+  const active = queue.total >= 2 && queue.running + queue.pending > 0;
+  const [settled, setSettled] = useState<{ failed: number } | null>(null);
+  const wasActive = useRef(false);
+
+  useEffect(() => {
+    if (active) {
+      wasActive.current = true;
+      setSettled(null);
+      return;
+    }
+    if (!wasActive.current) {
+      return;
+    }
+    wasActive.current = false;
+    if (queue.total >= 2 && queue.completed >= queue.total) {
+      setSettled({ failed: queue.failed });
+    }
+  }, [active, queue.completed, queue.failed, queue.total]);
+
+  useEffect(() => {
+    if (!settled) {
+      return;
+    }
+    const timer = setTimeout(() => setSettled(null), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [settled]);
+
+  const phase: BatchPhase = active ? 'active' : settled ? (settled.failed > 0 ? 'failed' : 'complete') : 'hidden';
+  const percent = active
+    ? queue.total > 0
+      ? Math.min(100, (queue.completed / queue.total) * 100)
+      : 0
+    : settled
+      ? 100
+      : 0;
+  return {
+    phase,
+    percent,
+    failed: settled?.failed ?? (active ? queue.failed : 0),
+  };
+}
 
 interface StatusBarProps {
   doc: BilingualDocument;
   statuses: Record<string, BlockStatus>;
-  queue: { running: number; maxConcurrency: number; pending: number };
+  queue: QueueState;
   readOnly: boolean;
 }
 
@@ -13,8 +74,33 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
   const ids = unitIds(doc.blocks);
   const counts = countStatuses(ids.map((id) => statuses[id]).filter((value): value is BlockStatus => !!value));
   const errors = counts.error;
+  const progress = useBatchProgress(queue);
+
+  const progressText =
+    progress.phase === 'active'
+      ? `progress: ${queue.completed}/${queue.total}`
+      : progress.phase === 'failed'
+        ? `progress: ${queue.total}/${queue.total} \u00b7 ${progress.failed} failed`
+        : progress.phase === 'complete'
+          ? `progress: ${queue.total}/${queue.total}`
+          : `queue: ${queue.running}/${queue.maxConcurrency}`;
+
+  const progressTitle =
+    progress.phase === 'active'
+      ? `${queue.completed} of ${queue.total} units finished; ${queue.pending} waiting; up to ${queue.maxConcurrency} run at once`
+      : progress.phase === 'failed'
+        ? `${queue.total} units finished; ${progress.failed} failed`
+        : progress.phase === 'complete'
+          ? `${queue.total} units translated`
+          : `${queue.pending} units waiting; up to ${queue.maxConcurrency} run at once`;
+
   return (
-    <footer className="status-bar">
+    <footer className="status-bar" data-progress={progress.phase}>
+      <span
+        className="status-bar-progress"
+        style={{ width: `${progress.percent}%` }}
+        aria-hidden="true"
+      />
       <span title="Translation matches the current source text">
         {counts.synced} synced
       </span>
@@ -38,8 +124,8 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
           read-only
         </span>
       ) : null}
-      <span title={`${queue.pending} units waiting; up to ${queue.maxConcurrency} run at once`}>
-        queue: {queue.running}/{queue.maxConcurrency}
+      <span className="status-bar-progress-text" title={progressTitle} aria-live="polite">
+        {progressText}
       </span>
     </footer>
   );

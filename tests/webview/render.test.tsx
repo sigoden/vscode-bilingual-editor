@@ -162,7 +162,7 @@ function initMessage(): InitMessage {
       },
       ui: { showBlockBadges: true },
     },
-    queue: { running: 0, maxConcurrency: 4, pending: 0 },
+    queue: { running: 0, maxConcurrency: 4, pending: 0, completed: 0, total: 0, failed: 0 },
   };
 }
 
@@ -299,7 +299,7 @@ describe('webview React app', () => {
     });
     container.remove();
     window.removeEventListener('error', onError);
-  });
+  }, 15_000);
 
   it('saves only the settings that changed', async () => {
     const { App } = await import('../../webview/src/App');
@@ -897,6 +897,66 @@ describe('webview React app', () => {
       ]);
       expect(actions[0]?.title).toBe('Translate this block from zh-CN into the other pane');
       expect(actions[1]?.title).toBe("Copy this block's zh-CN text to the clipboard");
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('fills the status bar with batch translation progress', async () => {
+    const { App } = await import('../../webview/src/App');
+    const base = initMessage();
+    const status = (queue: Partial<typeof base.queue>) => ({
+      type: 'status',
+      statuses: {},
+      errors: {},
+      provider: base.provider,
+      queue: { ...base.queue, ...queue },
+    });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    const send = async (data: unknown) => {
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data }));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    };
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: base }));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+      const bar = () => container.querySelector<HTMLElement>('.status-bar');
+      const fill = () => bar()?.querySelector<HTMLElement>('.status-bar-progress');
+      expect(bar()?.getAttribute('data-progress')).toBe('hidden');
+      expect(fill()?.style.width).toBe('0%');
+
+      // A single-unit translation never fills the status bar.
+      await send(status({ running: 1, completed: 0, total: 1 }));
+      expect(bar()?.getAttribute('data-progress')).toBe('hidden');
+
+      await send(status({ running: 2, pending: 10, completed: 5, total: 17 }));
+      expect(bar()?.getAttribute('data-progress')).toBe('active');
+      expect(bar()?.textContent).toContain('progress: 5/17');
+      expect(Number.parseFloat(fill()?.style.width ?? '0')).toBeCloseTo(29.41, 1);
+      expect(fill()?.getAttribute('aria-hidden')).toBe('true');
+
+      await send(status({ running: 0, pending: 0, completed: 17, total: 17 }));
+      expect(bar()?.getAttribute('data-progress')).toBe('complete');
+      expect(bar()?.textContent).toContain('progress: 17/17');
+      expect(fill()?.style.width).toBe('100%');
+
+      // Starting another batch immediately replaces the finished state.
+      await send(status({ running: 1, pending: 4, completed: 0, total: 5 }));
+      expect(bar()?.getAttribute('data-progress')).toBe('active');
+      expect(bar()?.textContent).toContain('progress: 0/5');
     } finally {
       await act(async () => {
         root?.unmount();

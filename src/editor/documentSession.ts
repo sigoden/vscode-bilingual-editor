@@ -60,6 +60,7 @@ import type {
   BlockUpdateMessage,
   HostMessage,
   ProviderState,
+  QueueState,
   SettingsView,
   StateReason,
   WebviewMessage,
@@ -765,6 +766,9 @@ export class DocumentSession implements vscode.Disposable {
             ? `Translation queue paused: ${state.reason ?? 'too many provider failures'}.`
             : 'Translation queue resumed.',
         );
+        this.broadcastStatuses();
+      },
+      onIdle: () => {
         this.broadcastStatuses();
       },
     });
@@ -1767,11 +1771,14 @@ export class DocumentSession implements vscode.Disposable {
     return blockUpdateMessage(this.baseState(), blocks, langs, reason);
   }
 
-  private queueState(): { running: number; maxConcurrency: number; pending: number } {
+  private queueState(): QueueState {
     return {
       running: this.queue?.runningCount ?? 0,
       maxConcurrency: this.settings.translation.maxConcurrency,
       pending: this.queue?.pendingCount ?? 0,
+      completed: this.queue?.completedCount ?? 0,
+      total: this.queue?.totalCount ?? 0,
+      failed: this.queue?.failedCount ?? 0,
     };
   }
 

@@ -259,6 +259,7 @@ button:focus-visible {
 }
 
 .status-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -267,10 +268,84 @@ button:focus-visible {
   color: var(--vscode-descriptionForeground);
   border-top: 1px solid var(--vscode-panel-border, transparent);
   background: var(--vscode-statusBar-background, var(--vscode-editor-background));
+  overflow: hidden;
+}
+
+.status-bar > :not(.status-bar-progress) {
+  position: relative;
+  z-index: 1;
+}
+
+.status-bar-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  width: 0;
+  pointer-events: none;
+  background: color-mix(
+    in srgb,
+    var(--vscode-progressBar-background, #3794ff) 20%,
+    transparent
+  );
+  opacity: 0;
+  transition:
+    width 180ms ease,
+    background-color 140ms ease,
+    opacity 200ms ease;
+}
+
+.status-bar-progress::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--vscode-progressBar-background, #3794ff);
+}
+
+.status-bar[data-progress='active'] .status-bar-progress {
+  min-width: 2px;
+  opacity: 1;
+}
+
+.status-bar[data-progress='complete'] .status-bar-progress,
+.status-bar[data-progress='failed'] .status-bar-progress {
+  opacity: 1;
+}
+
+.status-bar[data-progress='complete'] .status-bar-progress {
+  background: color-mix(in srgb, var(--vscode-testing-iconPassed, #3fb950) 22%, transparent);
+}
+
+.status-bar[data-progress='complete'] .status-bar-progress::before {
+  background: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.status-bar[data-progress='failed'] .status-bar-progress {
+  background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 22%, transparent);
+}
+
+.status-bar[data-progress='failed'] .status-bar-progress::before {
+  background: var(--vscode-editorError-foreground, #f14c4c);
+}
+
+.status-bar[data-progress='complete'] .status-bar-progress-text {
+  color: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.status-bar[data-progress='failed'] .status-bar-progress-text {
+  color: var(--vscode-editorError-foreground, #f14c4c);
 }
 
 .status-bar .spacer {
   flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-bar-progress {
+    transition: none;
+  }
 }
 
 .error-text {
