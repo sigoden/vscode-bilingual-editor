@@ -65,18 +65,6 @@
       }
     ],
     "menus": {
-      "editor/title": [
-        {
-          "command": "bilingualEditor.exportSourceMarkdown",
-          "when": "activeCustomEditorId == 'bilingualEditor.editor'",
-          "group": "1_export"
-        },
-        {
-          "command": "bilingualEditor.exportTargetMarkdown",
-          "when": "activeCustomEditorId == 'bilingualEditor.editor'",
-          "group": "1_export"
-        }
-      ],
       "explorer/context": [
         {
           "command": "bilingualEditor.importMarkdown",
