@@ -23,7 +23,6 @@ function baseState(): BaseState {
         maxConcurrency: 4,
         contextBlocks: 2,
         retryCount: 2,
-        retranslateAfterUndo: false,
       },
       language: { primaryLang: 'en', secondLang: 'zh-CN' },
       ui: { showBlockBadges: true },

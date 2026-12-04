@@ -334,14 +334,6 @@ export function SettingsPanel() {
             <span>Translate the other pane after I edit a block</span>
           </label>
           <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={translation.retranslateAfterUndo}
-              onChange={(event) => updateTranslation({ retranslateAfterUndo: event.target.checked })}
-            />
-            <span>Retranslate blocks after undo</span>
-          </label>
-          <label className="checkbox-field">
             <input type="checkbox" checked={showBadges} onChange={(event) => setShowBadges(event.target.checked)} />
             <span>Show block status badges</span>
           </label>

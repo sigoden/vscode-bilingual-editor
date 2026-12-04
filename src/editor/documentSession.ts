@@ -359,9 +359,6 @@ export class DocumentSession implements vscode.Disposable {
       this.post(view.webview, this.stateMessage(reason));
     }
     this.broadcastStatuses();
-    if (reason === 'undo' && this.settings.translation.retranslateAfterUndo) {
-      this.retranslateOutdated();
-    }
   }
 
   /** Clears all in-flight translation state before a model-wide rebuild. */

@@ -16,7 +16,6 @@ export interface TranslationSettingsView {
   maxConcurrency: number;
   contextBlocks: number;
   retryCount: number;
-  retranslateAfterUndo: boolean;
 }
 
 export interface LanguageSettingsView {

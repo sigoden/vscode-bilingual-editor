@@ -99,7 +99,6 @@ function initMessage(): InitMessage {
         maxConcurrency: 4,
         contextBlocks: 2,
         retryCount: 2,
-        retranslateAfterUndo: false,
       },
       language: {
         primaryLang: '',

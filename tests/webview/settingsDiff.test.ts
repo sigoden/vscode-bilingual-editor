@@ -28,9 +28,9 @@ describe('settings diff', () => {
   });
 
   it('treats false and zero as real changes', () => {
-    const initial = { retranslateAfterUndo: true, retryCount: 2 };
-    const current = { retranslateAfterUndo: false, retryCount: 0 };
+    const initial = { translateOnEdit: true, retryCount: 2 };
+    const current = { translateOnEdit: false, retryCount: 0 };
 
-    expect(diffFields(initial, current)).toEqual({ retranslateAfterUndo: false, retryCount: 0 });
+    expect(diffFields(initial, current)).toEqual({ translateOnEdit: false, retryCount: 0 });
   });
 });

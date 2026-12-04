@@ -169,11 +169,6 @@
           "maximum": 5,
           "description": "Retries for retryable translation failures."
         },
-        "bilingualEditor.translation.retranslateAfterUndo": {
-          "type": "boolean",
-          "default": false,
-          "description": "Automatically retranslate blocks that become outdated after undo."
-        },
         "bilingualEditor.ui.showBlockBadges": {
           "type": "boolean",
           "default": true,

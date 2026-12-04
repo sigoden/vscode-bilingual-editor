@@ -9,7 +9,6 @@ export interface TranslationSettings {
   maxConcurrency: number;
   contextBlocks: number;
   retryCount: number;
-  retranslateAfterUndo: boolean;
 }
 
 export interface LanguageSettings {
@@ -71,7 +70,6 @@ export function readSettings(): AllSettings {
       maxConcurrency: config.get<number>('translation.maxConcurrency', 4),
       contextBlocks: config.get<number>('translation.contextBlocks', 2),
       retryCount: config.get<number>('translation.retryCount', 2),
-      retranslateAfterUndo: config.get<boolean>('translation.retranslateAfterUndo', false),
     },
     language: {
       primaryLang,
