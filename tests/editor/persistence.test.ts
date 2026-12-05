@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as vscode from 'vscode';
 import type { BilingualDocument } from '../../src/document/model';
 import { serializeDocument } from '../../src/document/serialize';
@@ -6,7 +6,12 @@ import { Persistence } from '../../src/editor/persistence';
 import { documentWith, paragraph, slot } from '../factories';
 import { FakeDocument, type FakePosition } from '../helpers/fakeDocument';
 
-const state = vi.hoisted(() => ({ document: undefined as FakeDocument | undefined }));
+const state = vi.hoisted(() => ({
+  document: undefined as FakeDocument | undefined,
+  applyCalls: 0,
+  skipFirstApply: false,
+  neverApply: false,
+}));
 
 vi.mock('vscode', () => {
   class Range {
@@ -35,6 +40,10 @@ vi.mock('vscode', () => {
     },
     workspace: {
       applyEdit: async (edit: WorkspaceEdit): Promise<boolean> => {
+        state.applyCalls += 1;
+        if (state.neverApply || (state.skipFirstApply && state.applyCalls === 1)) {
+          return true;
+        }
         const document = state.document;
         if (!document || !edit.edit) {
           return false;
@@ -81,6 +90,12 @@ function createPersistence(document: FakeDocument, initial: BilingualDocument) {
 }
 
 describe('persistence', () => {
+  beforeEach(() => {
+    state.applyCalls = 0;
+    state.skipFirstApply = false;
+    state.neverApply = false;
+  });
+
   it('keeps a CRLF document valid across debounced writes', async () => {
     const initial = modelWith('One', 'Two', 'Three');
     const document = new FakeDocument(serializeDocument(initial).replace(/\n/g, '\r\n'));
@@ -174,6 +189,70 @@ describe('persistence', () => {
     expect(paragraphText(document, 0)).toBe('One');
     expect(document.getText().includes('\r\n')).toBe(true);
     expect(committed).toHaveLength(1);
+    persistence.dispose();
+  });
+
+  it('retries with a full replacement when the first edit does not stick', async () => {
+    const initial = modelWith('One', 'Two', 'Three');
+    const document = new FakeDocument(serializeDocument(initial));
+    state.document = document;
+    state.skipFirstApply = true;
+    const persistence = new Persistence(
+      document as unknown as vscode.TextDocument,
+      () => serializeDocument(initial),
+    );
+
+    const result = await persistence.forceApply(
+      serializeDocument(modelWith('One!', 'Two', 'Three')),
+    );
+
+    expect(result).toEqual({ ok: true });
+    expect(state.applyCalls).toBe(2);
+    expect(paragraphText(document, 0)).toBe('One!');
+    persistence.dispose();
+  });
+
+  it('reports a mismatch when applyEdit succeeds without changing the document', async () => {
+    const initial = modelWith('One', 'Two', 'Three');
+    const document = new FakeDocument(serializeDocument(initial));
+    state.document = document;
+    state.neverApply = true;
+    const original = document.getText();
+    const rejected: string[] = [];
+    const persistence = new Persistence(
+      document as unknown as vscode.TextDocument,
+      () => serializeDocument(initial),
+      { onRejected: (message) => rejected.push(message) },
+    );
+
+    const result = await persistence.forceApply(
+      serializeDocument(modelWith('One!', 'Two', 'Three')),
+    );
+
+    expect(result).toMatchObject({ ok: false, reason: 'mismatch' });
+    expect(rejected).toContain('The document text did not match the edited model.');
+    expect(document.getText()).toBe(original);
+    persistence.dispose();
+  });
+
+  it('refuses to write through a closed document', async () => {
+    const initial = modelWith('One', 'Two', 'Three');
+    const document = new FakeDocument(serializeDocument(initial));
+    document.isClosed = true;
+    state.document = document;
+    const rejected: string[] = [];
+    const persistence = new Persistence(
+      document as unknown as vscode.TextDocument,
+      () => serializeDocument(initial),
+      { onRejected: (message) => rejected.push(message) },
+    );
+
+    const result = await persistence.forceApply(
+      serializeDocument(modelWith('One!', 'Two', 'Three')),
+    );
+
+    expect(result).toMatchObject({ ok: false, reason: 'closed' });
+    expect(rejected).toContain('The document editor was closed.');
     persistence.dispose();
   });
 });

@@ -129,6 +129,8 @@ async function importMarkdown(sourceUri?: vscode.Uri): Promise<void> {
     manager?.markSyncOnOpen(uri, selected);
     try {
       await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
+      // An already-open custom editor only gets focused, so resolve never runs.
+      manager?.flushSyncOnOpen(uri);
     } catch (error) {
       manager?.cancelSyncOnOpen(uri);
       logError('Opening an existing bilingual document failed.', error);

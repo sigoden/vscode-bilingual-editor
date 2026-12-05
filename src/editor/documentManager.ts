@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { DocumentSession } from './documentSession';
-import { logError } from '../utils/log';
+import { logError, logInfo } from '../utils/log';
 
 export interface PendingMarkdownSync {
   sourceUri: vscode.Uri;
@@ -32,8 +32,17 @@ export class DocumentManager implements vscode.Disposable {
   async getOrCreate(document: vscode.TextDocument): Promise<DocumentSession> {
     const key = document.uri.toString();
     const existing = this.sessions.get(key);
-    if (existing && !existing.isDisposed) {
+    if (existing && existing.matchesDocument(document)) {
       return existing;
+    }
+    if (existing) {
+      // The editor was closed and reopened while an old session survived.
+      // Reusing it would write through a stale TextDocument.
+      this.sessions.delete(key);
+      if (this.active === existing) {
+        this.active = undefined;
+      }
+      existing.dispose({ flush: false });
     }
     const pending = this.creating.get(key);
     if (pending) {
@@ -62,15 +71,15 @@ export class DocumentManager implements vscode.Disposable {
 
   get(uri: vscode.Uri): DocumentSession | undefined {
     const session = this.sessions.get(uri.toString());
-    return session && !session.isDisposed ? session : undefined;
+    return session && session.isDocumentOpen ? session : undefined;
   }
 
   getActive(): DocumentSession | undefined {
-    if (this.active && !this.active.isDisposed) {
+    if (this.active && this.active.isDocumentOpen) {
       return this.active;
     }
     for (const session of this.sessions.values()) {
-      if (!session.isDisposed) {
+      if (session.isDocumentOpen) {
         return session;
       }
     }
@@ -108,6 +117,26 @@ export class DocumentManager implements vscode.Disposable {
     return pending;
   }
 
+  /**
+   * Starts a pending sync as soon as the target session exists. `vscode.openWith`
+   * focuses an already-open custom editor without resolving it again, so the
+   * provider may never consume a request that was only registered for resolve.
+   */
+  flushSyncOnOpen(uri: vscode.Uri): void {
+    const key = uri.toString();
+    const pending = this.syncOnOpen.get(key);
+    if (!pending) {
+      return;
+    }
+    const session = this.get(uri);
+    if (!session) {
+      return;
+    }
+    this.syncOnOpen.delete(key);
+    logInfo(`Starting Markdown sync for ${uri.fsPath} from ${pending.sourceUri.fsPath}.`);
+    void session.syncFromMarkdown(pending.sourceUri);
+  }
+
   setActive(session: DocumentSession): void {
     this.active = session;
   }
@@ -130,6 +159,7 @@ export class DocumentManager implements vscode.Disposable {
    */
   close(uri: vscode.Uri): void {
     const key = uri.toString();
+    this.syncOnOpen.delete(key);
     const session = this.sessions.get(key);
     this.sessions.delete(key);
     if (this.active === session) {
@@ -139,7 +169,7 @@ export class DocumentManager implements vscode.Disposable {
   }
 
   all(): DocumentSession[] {
-    return [...this.sessions.values()].filter((session) => !session.isDisposed);
+    return [...this.sessions.values()].filter((session) => session.isDocumentOpen);
   }
 
   async reloadSettings(): Promise<void> {

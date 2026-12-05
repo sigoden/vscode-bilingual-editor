@@ -9,6 +9,7 @@ export interface FakePosition {
  */
 export class FakeDocument {
   readonly uri = { fsPath: 'fake.bilingual.json', toString: () => 'file:///fake.bilingual.json' };
+  isClosed = false;
   /** Mirrors the `vscode.EndOfLine` enum value. */
   readonly eol: 1 | 2;
   readonly eolText: '\n' | '\r\n';

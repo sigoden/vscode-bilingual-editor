@@ -215,6 +215,15 @@ export class DocumentSession implements vscode.Disposable {
     return this.disposed;
   }
 
+  get isDocumentOpen(): boolean {
+    return !this.disposed && !this.document.isClosed;
+  }
+
+  /** True when this session still owns the TextDocument passed by the provider. */
+  matchesDocument(document: vscode.TextDocument): boolean {
+    return this.isDocumentOpen && this.document.uri.toString() === document.uri.toString();
+  }
+
   get fileName(): string {
     return path.basename(this.uri.fsPath);
   }
@@ -574,8 +583,12 @@ export class DocumentSession implements vscode.Disposable {
     const previousText = serializeDocument(this.model);
     this.clearTranslationState();
 
-    await this.persistence.forceApply(nextText);
-    if (this.document.getText() !== this.adaptedText(nextText)) {
+    const applied = await this.persistence.forceApply(nextText);
+    if (!applied.ok || this.document.getText() !== this.adaptedText(nextText)) {
+      logError(
+        `Could not write the synced document for ${this.uri.fsPath}.`,
+        applied.ok ? 'The document text did not match the synced model.' : applied.message,
+      );
       this.toastToAll('error', 'Could not write the synced document.');
       return;
     }
