@@ -356,14 +356,14 @@ button:focus-visible {
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--vscode-textLink-foreground, #3794ff);
   font: inherit;
   cursor: pointer;
 }
 
 .status-bar-action:hover:not(:disabled) {
   background: none;
-  color: var(--vscode-textLink-foreground, #3794ff);
+  color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground, #3794ff));
   text-decoration: underline;
 }
 
@@ -374,6 +374,7 @@ button:focus-visible {
 
 .status-bar-action:disabled {
   cursor: default;
+  opacity: 0.55;
 }
 
 @media (prefers-reduced-motion: reduce) {

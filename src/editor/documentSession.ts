@@ -458,6 +458,45 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   /**
+   * Retries units whose last translation attempt failed. This is driven by the
+   * runtime failure map instead of target emptiness, so a failed refresh of an
+   * otherwise current target is retried too. The user asked for a retry, so the
+   * request may replace a manual target that the failed attempt targeted.
+   */
+  private retryFailed(): void {
+    if (this.readOnly || this.invalid) {
+      return;
+    }
+    const failures = this.translation.failedTasks();
+    if (failures.length === 0) {
+      return;
+    }
+    const languages = new Set([this.model.meta.primaryLang, this.model.meta.secondaryLang]);
+    let requested = 0;
+    let cleared = 0;
+    for (const failure of failures) {
+      const key = this.runtimeKey(failure.unitId, failure.targetLang);
+      const unit = findUnit(this.model, failure.unitId);
+      const sourceLang = otherLang(this.model, failure.targetLang);
+      const source = unit ? unitSourceText(this.model, unit, sourceLang) : null;
+      if (!languages.has(failure.targetLang) || !unit || !source || source.trim().length === 0) {
+        this.translation.runtime.delete(key);
+        cleared += 1;
+        continue;
+      }
+      this.enqueueTranslation(failure.unitId, sourceLang, true, undefined, true);
+      requested += 1;
+    }
+    if (cleared > 0) {
+      this.rebuildStatuses();
+      this.broadcastStatuses();
+    }
+    if (requested > 0) {
+      logInfo(`Retrying ${requested} failed translation unit(s) for ${this.uri.fsPath}.`);
+    }
+  }
+
+  /**
    * Asks the user for a Markdown source on every sync, then applies it to the
    * primary side. The chosen file is not recorded in the document.
    */
@@ -669,6 +708,9 @@ export class DocumentSession implements vscode.Disposable {
       }
       case 'translateMissing':
         this.translateMissing();
+        return;
+      case 'retryFailed':
+        this.retryFailed();
         return;
       case 'setLanguages':
         void this.setLanguages(message.primaryLang, message.secondaryLang);
@@ -952,6 +994,13 @@ export class DocumentSession implements vscode.Disposable {
     this.model.meta.updatedAt = new Date().toISOString();
     this.docRevision = revisionAfterBatch(this.docRevision, result.accepted);
     this.persistence.schedule();
+    // A user edit on one side invalidates that side's last runtime failure.
+    // Without this, a retry could act on an error the user already replaced.
+    for (const change of result.contentChanges) {
+      this.translation.runtime.delete(
+        this.runtimeKey(this.unitIdForBlock(change.blockId), change.lang),
+      );
+    }
     this.rebuildStatuses();
 
     const rejectedIds = rejectedBlockIds(result);

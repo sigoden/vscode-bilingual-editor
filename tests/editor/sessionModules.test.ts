@@ -66,6 +66,9 @@ describe('translation state', () => {
     expect(state.statusForUnit('b_one', ['en', 'zh-CN'])).toEqual({ status: 'translating' });
     state.runtime.set('b_one|en', { status: 'error', error: 'timeout' });
     expect(state.statusForUnit('b_one', ['en', 'zh-CN'])).toEqual({ status: 'error', error: 'timeout' });
+    expect(state.failedTasks()).toEqual([
+      { unitId: 'b_one', targetLang: 'en', error: 'timeout' },
+    ]);
 
     state.latestTask.set('b_one|en', 3);
     state.invalidRetries.set('b_one|en', 1);

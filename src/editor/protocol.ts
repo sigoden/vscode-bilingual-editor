@@ -190,6 +190,16 @@ export interface TranslateMissingMessage {
   type: 'translateMissing';
 }
 
+/**
+ * Retries units whose last translation attempt failed in this session.
+ * Unlike `translateMissing`, this is driven by runtime failures, so a failed
+ * refresh of an otherwise current target is retried too. The action is explicit,
+ * so it may replace the target that the failed request was asked to write.
+ */
+export interface RetryFailedMessage {
+  type: 'retryFailed';
+}
+
 export interface SetLanguagesMessage {
   type: 'setLanguages';
   primaryLang?: LangCode;
@@ -256,6 +266,7 @@ export type WebviewMessage =
   | CommandMessage
   | RetranslateMessage
   | TranslateMissingMessage
+  | RetryFailedMessage
   | SetLanguagesMessage
   | SwapLanguagesMessage
   | SaveSettingsMessage

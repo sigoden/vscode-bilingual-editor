@@ -4,6 +4,7 @@ import { countStatuses } from '../../../src/document/status';
 import { unitHasMissingTarget, unitIds } from '../../../src/document/units';
 import { postMessage } from '../bridge/messages';
 import type { QueueState } from '../bridge/messages';
+import { useUiStore } from '../stores/uiStore';
 
 /** How long the finished state stays visible before the fill fades out. */
 const HOLD_MS = 2000;
@@ -83,6 +84,41 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
   ).length;
   const errors = counts.error;
   const progress = useBatchProgress(queue);
+  const requestConfirm = useUiStore((state) => state.requestConfirm);
+
+  const translateMissing = async () => {
+    if (readOnly || actionableEmpty === 0) {
+      return;
+    }
+    if (actionableEmpty > 1) {
+      const confirmed = await requestConfirm({
+        title: 'Translate missing blocks?',
+        message: `${actionableEmpty} translation units will be sent to the configured provider. This may incur API costs.`,
+        confirmLabel: 'Translate',
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+    postMessage({ type: 'translateMissing' });
+  };
+
+  const retryFailed = async () => {
+    if (readOnly || errors === 0) {
+      return;
+    }
+    if (errors > 1) {
+      const confirmed = await requestConfirm({
+        title: 'Retry failed translations?',
+        message: `${errors} failed translation units will be sent to the configured provider again. This may incur API costs.`,
+        confirmLabel: 'Retry',
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+    postMessage({ type: 'retryFailed' });
+  };
 
   const progressText =
     progress.phase === 'active'
@@ -116,24 +152,37 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
       <span title="Target was edited manually and is not overwritten automatically">
         {counts.manual} manual
       </span>
-      <button
-        type="button"
-        className="status-bar-action"
-        disabled={actionableEmpty === 0}
-        title="Source text exists but the target is empty. Click to translate missing blocks."
-        onClick={() => postMessage({ type: 'translateMissing' })}
-      >
+      <span title="Source text exists but the target is empty">
         {actionableEmpty} empty
-      </button>
-      <button
-        type="button"
-        className={`status-bar-action${errors > 0 ? ' error-text' : ''}`}
-        disabled={errors === 0}
-        title="Units whose last translation failed. Click to retry missing or stale blocks."
-        onClick={() => postMessage({ type: 'translateMissing' })}
+      </span>
+      {actionableEmpty > 0 ? (
+        <button
+          type="button"
+          className="status-bar-action"
+          disabled={readOnly}
+          title="Translate blocks whose source has text but the target is empty or out of date"
+          onClick={() => void translateMissing()}
+        >
+          Translate missing
+        </button>
+      ) : null}
+      <span
+        className={errors > 0 ? 'error-text' : undefined}
+        title="Units whose last translation attempt failed"
       >
         {errors} errors
-      </button>
+      </span>
+      {errors > 0 ? (
+        <button
+          type="button"
+          className="status-bar-action"
+          disabled={readOnly}
+          title="Retry blocks whose last translation attempt failed"
+          onClick={() => void retryFailed()}
+        >
+          Retry failed
+        </button>
+      ) : null}
       <span className="spacer" />
       {readOnly ? (
         <span className="warning-text" title="The document cannot be edited right now">
