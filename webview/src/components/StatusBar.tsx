@@ -113,6 +113,9 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
         {counts.synced} synced
       </span>
       <span title="Source text changed after the last translation">{counts.outdated} outdated</span>
+      <span title="Target was edited manually and is not overwritten automatically">
+        {counts.manual} manual
+      </span>
       <button
         type="button"
         className="status-bar-action"
@@ -122,12 +125,6 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
       >
         {actionableEmpty} empty
       </button>
-      <span title="Target was edited manually and is not overwritten automatically">
-        {counts.manual} manual
-      </span>
-      <span title="Units queued or currently being translated">
-        {counts.pending + counts.translating} translating
-      </span>
       <button
         type="button"
         className={`status-bar-action${errors > 0 ? ' error-text' : ''}`}
