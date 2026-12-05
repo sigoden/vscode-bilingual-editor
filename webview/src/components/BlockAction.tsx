@@ -74,8 +74,8 @@ function unitHasText(doc: BilingualDocument, unitId: string, lang: LangCode): bo
 
 /**
  * A lightbulb action anchored to the active unit in the secondary pane. It can
- * regenerate the unit's translation from the primary pane or translate the
- * edited secondary text back into the primary pane.
+ * regenerate the unit's translation from the other pane or translate the
+ * edited secondary text back into the other pane.
  */
 export function BlockAction({ editor, doc, lang, activeBlockId, composing, readOnly }: BlockActionProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -192,21 +192,21 @@ export function BlockAction({ editor, doc, lang, activeBlockId, composing, readO
             type="button"
             role="menuitem"
             className="block-action-item"
-            title="Regenerate the translation of this block from the clicked pane"
+            title="Regenerate this block's translation from the other pane"
             disabled={readOnly || composing || !canRetranslate}
             onClick={retranslate}
           >
-            Retranslate
+            Translate from other pane
           </button>
           <button
             type="button"
             role="menuitem"
             className="block-action-item"
-            title="Sync the translated text back to the source document"
+            title={`Translate this block from ${lang} into the other pane`}
             disabled={readOnly || composing || !canSync}
             onClick={writeBack}
           >
-            Sync to Source
+            Translate to other pane
           </button>
         </div>
       ) : null}

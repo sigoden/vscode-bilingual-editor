@@ -387,9 +387,12 @@ describe('webview React app', () => {
         trigger?.click();
       });
       const items = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item'));
-      expect(items.map((item) => item.textContent)).toEqual(['Retranslate', 'Sync to Source']);
-      expect(items[0]?.title).toBe('Regenerate the translation of this block from the clicked pane');
-      expect(items[1]?.title).toBe('Sync the translated text back to the source document');
+      expect(items.map((item) => item.textContent)).toEqual([
+        'Translate from other pane',
+        'Translate to other pane',
+      ]);
+      expect(items[0]?.title).toBe("Regenerate this block's translation from the other pane");
+      expect(items[1]?.title).toBe('Translate this block from zh-CN into the other pane');
       expect(items[0]?.disabled).toBe(false);
       expect(items[1]?.disabled).toBe(false);
 
@@ -407,7 +410,7 @@ describe('webview React app', () => {
         container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.click();
       });
       const syncItem = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item')).find(
-        (button) => button.textContent === 'Sync to Source',
+        (button) => button.textContent === 'Translate to other pane',
       );
       const beforeSync = posted.length;
       await act(async () => {
@@ -474,7 +477,7 @@ describe('webview React app', () => {
         trigger?.click();
       });
       const retranslateItem = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item')).find(
-        (button) => button.textContent === 'Retranslate',
+        (button) => button.textContent === 'Translate from other pane',
       );
       const postedBefore = posted.length;
       await act(async () => {
@@ -491,7 +494,7 @@ describe('webview React app', () => {
         container.querySelector<HTMLButtonElement>('button[aria-label="Open translation actions for this block"]')?.click();
       });
       const syncItem = Array.from(container.querySelectorAll<HTMLButtonElement>('.block-action-item')).find(
-        (button) => button.textContent === 'Sync to Source',
+        (button) => button.textContent === 'Translate to other pane',
       );
       const beforeSync = posted.length;
       await act(async () => {
@@ -534,7 +537,7 @@ describe('webview React app', () => {
       const emptyDoc = documentWith([
         paragraph('b_one', { en: slot('English'), 'zh-CN': slot('', { origin: 'user' }) }),
       ]);
-      // With an empty secondary slot, only Retranslate is available.
+      // With an empty secondary slot, only the from-other-pane action is available.
       await act(async () => {
         root?.render(
           <BlockAction
