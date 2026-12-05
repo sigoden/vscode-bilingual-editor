@@ -654,6 +654,9 @@ export class DocumentSession implements vscode.Disposable {
         }
         return;
       }
+      case 'translateMissing':
+        this.translateMissing();
+        return;
       case 'setLanguages':
         void this.setLanguages(message.primaryLang, message.secondaryLang);
         return;

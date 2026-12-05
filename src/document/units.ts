@@ -148,6 +148,39 @@ export function unitHasWritableCell(
   });
 }
 
+/**
+ * True when at least one cell of the unit has source text on one side and an
+ * empty slot on the other. Blank units (both sides empty) are excluded: there
+ * is nothing to translate.
+ */
+export function unitHasMissingTarget(
+  blocks: BlockNode[],
+  unitId: string,
+  primaryLang: LangCode,
+  secondaryLang: LangCode,
+): boolean {
+  const unit = collectUnitDescriptors(blocks).find((entry) => entry.id === unitId);
+  if (!unit) {
+    return false;
+  }
+  for (const blockId of unit.blockIds) {
+    const node = findBlock(blocks, blockId);
+    const slots = node ? slotsForUnit(node) : undefined;
+    if (!slots) {
+      continue;
+    }
+    const primaryEmpty = isSlotEmpty(slots[primaryLang]);
+    const secondaryEmpty = isSlotEmpty(slots[secondaryLang]);
+    if (!primaryEmpty && secondaryEmpty) {
+      return true;
+    }
+    if (!secondaryEmpty && primaryEmpty) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function slotNeedsTranslation(
   source: Slot | undefined,
   target: Slot | undefined,

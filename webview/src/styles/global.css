@@ -351,6 +351,31 @@ button:focus-visible {
   flex: 1;
 }
 
+.status-bar-action {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-bar-action:hover:not(:disabled) {
+  background: none;
+  color: var(--vscode-textLink-foreground, #3794ff);
+  text-decoration: underline;
+}
+
+.status-bar-action:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007acc);
+  outline-offset: 2px;
+}
+
+.status-bar-action:disabled {
+  cursor: default;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .status-bar-progress {
     transition: none;

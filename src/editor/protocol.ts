@@ -181,6 +181,15 @@ export interface RetranslateMessage {
   fresh?: boolean;
 }
 
+/**
+ * Re-queues units whose target is empty or stale for the current language pair.
+ * Unlike `retranslate` with unitIds, this is non-forcing: manually edited
+ * targets are preserved.
+ */
+export interface TranslateMissingMessage {
+  type: 'translateMissing';
+}
+
 export interface SetLanguagesMessage {
   type: 'setLanguages';
   primaryLang?: LangCode;
@@ -246,6 +255,7 @@ export type WebviewMessage =
   | EditMessage
   | CommandMessage
   | RetranslateMessage
+  | TranslateMissingMessage
   | SetLanguagesMessage
   | SwapLanguagesMessage
   | SaveSettingsMessage

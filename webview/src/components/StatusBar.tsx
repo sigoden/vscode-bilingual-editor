@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BlockStatus, BilingualDocument } from '../../../src/document/model';
 import { countStatuses } from '../../../src/document/status';
-import { unitIds } from '../../../src/document/units';
+import { unitHasMissingTarget, unitIds } from '../../../src/document/units';
+import { postMessage } from '../bridge/messages';
 import type { QueueState } from '../bridge/messages';
 
 /** How long the finished state stays visible before the fill fades out. */
@@ -73,6 +74,13 @@ interface StatusBarProps {
 export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
   const ids = unitIds(doc.blocks);
   const counts = countStatuses(ids.map((id) => statuses[id]).filter((value): value is BlockStatus => !!value));
+  const primary = doc.meta.primaryLang;
+  const secondary = doc.meta.secondaryLang;
+  const actionableEmpty = ids.filter(
+    (id) =>
+      statuses[id] === 'empty' &&
+      unitHasMissingTarget(doc.blocks, id, primary, secondary),
+  ).length;
   const errors = counts.error;
   const progress = useBatchProgress(queue);
 
@@ -105,19 +113,30 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
         {counts.synced} synced
       </span>
       <span title="Source text changed after the last translation">{counts.outdated} outdated</span>
-      <span title="Target text is empty and still needs a translation">{counts.empty} empty</span>
+      <button
+        type="button"
+        className="status-bar-action"
+        disabled={actionableEmpty === 0}
+        title="Source text exists but the target is empty. Click to translate missing blocks."
+        onClick={() => postMessage({ type: 'translateMissing' })}
+      >
+        {actionableEmpty} empty
+      </button>
       <span title="Target was edited manually and is not overwritten automatically">
         {counts.manual} manual
       </span>
       <span title="Units queued or currently being translated">
         {counts.pending + counts.translating} translating
       </span>
-      <span
-        className={errors > 0 ? 'error-text' : ''}
-        title="Units whose last translation failed"
+      <button
+        type="button"
+        className={`status-bar-action${errors > 0 ? ' error-text' : ''}`}
+        disabled={errors === 0}
+        title="Units whose last translation failed. Click to retry missing or stale blocks."
+        onClick={() => postMessage({ type: 'translateMissing' })}
       >
         {errors} errors
-      </span>
+      </button>
       <span className="spacer" />
       {readOnly ? (
         <span className="warning-text" title="The document cannot be edited right now">

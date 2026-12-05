@@ -1019,4 +1019,104 @@ describe('webview React app', () => {
       container.remove();
     }
   });
+
+  it('posts translateMissing from the actionable empty count', async () => {
+    const { StatusBar } = await import('../../webview/src/components/StatusBar');
+    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
+    const queue = { running: 0, maxConcurrency: 4, pending: 0, completed: 0, total: 0, failed: 0 };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(
+          <StatusBar doc={doc} statuses={{ b_one: 'empty' }} queue={queue} readOnly={false} />,
+        );
+      });
+      const empty = container.querySelector<HTMLButtonElement>(
+        'button.status-bar-action[title^="Source text exists"]',
+      );
+      expect(empty?.textContent).toBe('1 empty');
+      expect(empty?.disabled).toBe(false);
+      await act(async () => {
+        empty?.click();
+      });
+      expect(posted).toContainEqual({ type: 'translateMissing' });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('disables the empty count when both sides of every unit are blank', async () => {
+    const { StatusBar } = await import('../../webview/src/components/StatusBar');
+    const doc = documentWith([
+      paragraph('b_blank', { en: slot(''), 'zh-CN': slot('') }),
+    ]);
+    const queue = { running: 0, maxConcurrency: 4, pending: 0, completed: 0, total: 0, failed: 0 };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(
+          <StatusBar doc={doc} statuses={{ b_blank: 'empty' }} queue={queue} readOnly={false} />,
+        );
+      });
+      const empty = container.querySelector<HTMLButtonElement>(
+        'button.status-bar-action[title^="Source text exists"]',
+      );
+      expect(empty?.textContent).toBe('0 empty');
+      expect(empty?.disabled).toBe(true);
+      await act(async () => {
+        empty?.click();
+      });
+      expect(posted).not.toContainEqual({ type: 'translateMissing' });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('posts translateMissing from the errors count', async () => {
+    const { StatusBar } = await import('../../webview/src/components/StatusBar');
+    const doc = documentWith([paragraph('b_failed', { en: slot('Hello') })]);
+    const queue = { running: 0, maxConcurrency: 4, pending: 0, completed: 0, total: 0, failed: 0 };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(
+          <StatusBar
+            doc={doc}
+            statuses={{ b_failed: 'error' }}
+            queue={queue}
+            readOnly={false}
+          />,
+        );
+      });
+      const errors = container.querySelector<HTMLButtonElement>(
+        'button.status-bar-action[title^="Units whose last translation failed"]',
+      );
+      expect(errors?.textContent).toBe('1 errors');
+      expect(errors?.disabled).toBe(false);
+      await act(async () => {
+        errors?.click();
+      });
+      expect(posted).toContainEqual({ type: 'translateMissing' });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
 });
