@@ -55,7 +55,7 @@ function multisetEqual(a: string[], b: string[]): boolean {
 }
 
 const MIN_LENGTH_RATIO = 0.1;
-const MAX_LENGTH_RATIO = 4;
+const MAX_LENGTH_RATIO = 8;
 const MAX_CHECK_MIN_LENGTH = 10;
 
 /** Counts non-whitespace code points so CJK and Latin text compare fairly. */
@@ -67,7 +67,10 @@ function contentLength(value: string): number {
  * Length heuristics catch degenerate output such as a one-word summary or an
  * added preface. They must not reject terse translations: CJK text is often
  * much shorter than its source, so the lower bound is an absolute floor with
- * a low ratio. Both bounds count non-whitespace code points.
+ * a low ratio. The upper bound is deliberately loose because the 4x ratio does
+ * not hold for CJK -> Latin translations; 8x still rejects obvious summaries
+ * or prefaces (for example 500 characters for a 19-character source). Both
+ * bounds count non-whitespace code points.
  */
 export function checkLengthDeviation(
   source: string,

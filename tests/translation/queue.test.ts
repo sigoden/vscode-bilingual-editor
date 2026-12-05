@@ -41,7 +41,9 @@ function makeQueue(
     retryCount: 0,
     providerFingerprint: 'test',
     onStatus: (unitId, targetLang, status) => statuses.push({ unitId, targetLang, status }),
-    onResult: (p, r) => results.push({ prepared: p, result: r }),
+    onResult: (p, r) => {
+      results.push({ prepared: p, result: r });
+    },
     ...overrides,
   });
   return { queue, statuses, results };
@@ -139,6 +141,56 @@ describe('translation queue', () => {
     await vi.runAllTimersAsync();
     expect(translate).toHaveBeenCalledTimes(2);
     expect(results).toHaveLength(3);
+    queue.dispose();
+  });
+
+  it('does not cache a result the consumer rejects', async () => {
+    let calls = 0;
+    const translate = vi.fn(async () => {
+      calls += 1;
+      return result(`T${calls}`);
+    });
+    const translator: Translator = { id: 'test', translate };
+    const { queue, results } = makeQueue(translator, {
+      debounceMs: 0,
+      onResult: (p, r) => {
+        results.push({ prepared: p, result: r });
+        return r.target !== 'T1';
+      },
+    });
+
+    queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared('Hello') });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(results).toHaveLength(1);
+
+    // The rejected result is not cached, so the same request reaches the provider again.
+    queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared('Hello') });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(results.map((entry) => entry.result.target)).toEqual(['T1', 'T2']);
+    queue.dispose();
+  });
+
+  it('caches a result the consumer accepts', async () => {
+    const translate = vi.fn(async () => result('translated'));
+    const translator: Translator = { id: 'test', translate };
+    const { queue, results } = makeQueue(translator, {
+      debounceMs: 0,
+      onResult: (p, r) => {
+        results.push({ prepared: p, result: r });
+        return true;
+      },
+    });
+
+    queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared('Hello') });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(1);
+
+    queue.enqueue({ unitId: 'b_one', targetLang: 'zh-CN', build: () => prepared('Hello') });
+    await vi.runAllTimersAsync();
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(results).toHaveLength(2);
     queue.dispose();
   });
 

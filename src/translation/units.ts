@@ -178,6 +178,24 @@ export interface ParsedTableRow {
 }
 
 /**
+ * Removes only the `\|` escapes produced by `escapeTableCell`. Markdown does
+ * not treat a backslash as an escape inside an inline code span, so the escaped
+ * pipe must be restored before parsing the cell's inline content.
+ */
+function unescapeTablePipes(value: string): string {
+  let result = '';
+  for (let index = 0; index < value.length; index += 1) {
+    if (value[index] === '\\' && value[index + 1] === '|') {
+      result += '|';
+      index += 1;
+      continue;
+    }
+    result += value[index];
+  }
+  return result;
+}
+
+/**
  * Parses exactly one Markdown table row. Escaped pipes stay inside their cell;
  * a delimiter row or multi-line input is never a valid translated row.
  */
@@ -214,7 +232,7 @@ export function parseTableRowMarkdown(line: string): ParsedTableRow | null {
     return null;
   }
   return {
-    cells: parts.map((part) => fromMarkdownInline(part.trim())),
+    cells: parts.map((part) => fromMarkdownInline(unescapeTablePipes(part.trim()))),
     columns: parts.length,
   };
 }

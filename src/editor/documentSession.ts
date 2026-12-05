@@ -723,9 +723,8 @@ export class DocumentSession implements vscode.Disposable {
       onStatus: (unitId, targetLang, status, error) => {
         this.onQueueStatus(unitId, targetLang, status, error);
       },
-      onResult: (prepared, result, taskId) => {
-        this.applyTranslationResult(prepared, result, taskId);
-      },
+      onResult: (prepared, result, taskId) =>
+        this.applyTranslationResult(prepared, result, taskId),
       onError: (unitId, targetLang, error) => {
         logError(`Translation failed for ${unitId} -> ${targetLang}`, error);
       },
@@ -1194,9 +1193,13 @@ export class DocumentSession implements vscode.Disposable {
     );
   }
 
-  private applyTranslationResult(prepared: PreparedRequest, result: TranslationResult, taskId: number): void {
+  private applyTranslationResult(
+    prepared: PreparedRequest,
+    result: TranslationResult,
+    taskId: number,
+  ): boolean {
     if (this.disposed || this.readOnly || this.invalid) {
-      return;
+      return false;
     }
     const targetLang = prepared.request.targetLang;
     const key = this.runtimeKey(prepared.unit.id, targetLang);
@@ -1209,7 +1212,7 @@ export class DocumentSession implements vscode.Disposable {
     });
     if (failure) {
       logInfo(`Translation result dropped for ${key}: ${failure}`);
-      return;
+      return false;
     }
 
     const validation = prepared.passthrough
@@ -1225,6 +1228,7 @@ export class DocumentSession implements vscode.Disposable {
           prepared.request.sourceLang,
           true,
           validation.reason ?? 'structure mismatch',
+          true, // fresh: a correction retry must query the provider again
         );
       } else {
         this.translation.invalidRetries.delete(key);
@@ -1232,7 +1236,7 @@ export class DocumentSession implements vscode.Disposable {
         this.rebuildStatuses();
         this.broadcastStatuses();
       }
-      return;
+      return false;
     }
 
     this.translation.invalidRetries.delete(key);
@@ -1250,6 +1254,7 @@ export class DocumentSession implements vscode.Disposable {
       this.post(view.webview, update);
     }
     this.broadcastStatuses();
+    return true;
   }
 
   private chooseSourceLang(unitId: string, preferred?: LangCode): LangCode {

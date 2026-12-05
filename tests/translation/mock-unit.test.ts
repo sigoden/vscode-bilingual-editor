@@ -174,6 +174,13 @@ describe('translation units', () => {
     expect(parseTableRowMarkdown('| one |\n| two |')).toBeNull();
   });
 
+  it('keeps escaped pipes inside inline code unescaped', () => {
+    const parsed = parseTableRowMarkdown('| `a\\|b` | c |');
+    expect(parsed?.columns).toBe(2);
+    expect(parsed?.cells[0]).toContainEqual({ type: 'text', text: 'a|b', marks: [{ type: 'code' }] });
+    expect(inlineToPlainText(parsed?.cells[0] ?? [])).toBe('a|b');
+  });
+
   it('builds prepared requests with revisions and context', () => {
     const doc = documentWith([
       paragraph('b_one', { en: slot('First') }),

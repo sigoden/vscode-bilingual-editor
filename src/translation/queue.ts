@@ -41,7 +41,11 @@ export interface QueueOptions {
   providerFingerprint?: string;
   cacheSize?: number;
   onStatus: (unitId: string, targetLang: string, status: QueueStatus, error?: TranslationError) => void;
-  onResult: (prepared: PreparedRequest, result: TranslationResult, taskId: number) => void;
+  /**
+   * Returns `false` when the result was not accepted, so it must not be cached;
+   * `true` or `undefined` cache it so existing callers keep their behavior.
+   */
+  onResult: (prepared: PreparedRequest, result: TranslationResult, taskId: number) => boolean | void;
   onError?: (unitId: string, targetLang: string, error: TranslationError) => void;
   onCircuitChange?: (state: CircuitState) => void;
   /** Fired once whenever the queue settles back to no running or pending work. */
@@ -290,8 +294,10 @@ export class TranslationQueue {
       try {
         const result = await this.options.translator.translate(prepared.request, controller.signal);
         if (this.isLatest(task) && !task.superseded && !this.disposed) {
-          this.setCached(cacheKey, result);
-          this.options.onResult(prepared, result, task.seq);
+          const accepted = this.options.onResult(prepared, result, task.seq);
+          if (accepted !== false) {
+            this.setCached(cacheKey, result);
+          }
           this.breaker.recordSuccess();
           this.completeTask(task, true);
         }

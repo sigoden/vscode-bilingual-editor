@@ -8,7 +8,7 @@ import {
 import { buildPreparedRequest, sha256 } from '../../src/translation/units';
 import { documentWith, codeBlock, paragraph, slot, textSlot } from '../factories';
 import { inlineToPlainText } from '../../src/document/model';
-import type { BilingualDocument, LeafBlock } from '../../src/document/model';
+import type { BilingualDocument, InlineNode, LeafBlock } from '../../src/document/model';
 
 function preparedFor(doc: BilingualDocument, unitId = 'b_one', force = false) {
   const prepared = buildPreparedRequest(doc, unitId, 'en', 'zh-CN', 0, undefined, undefined, force);
@@ -196,6 +196,48 @@ describe('translation guard', () => {
       'table-row-shape',
     );
     expect(validateUnitOutput(doc, prepared, '| --- | --- |').reason).toBe('table-row-shape');
+  });
+
+  it('round-trips a table row whose inline code contains a pipe', () => {
+    const codeContent: InlineNode[] = [
+      { type: 'text', text: '--order <round-robin|sequential>', marks: [{ type: 'code' }] },
+    ];
+    const doc = documentWith([
+      {
+        id: 'b_table',
+        type: 'table',
+        children: [
+          {
+            id: 'b_row_body',
+            type: 'tableRow',
+            children: [
+              { id: 'b_cmd_1', type: 'tableCell', langs: { en: { ...slot(''), content: codeContent } } },
+              { id: 'b_cmd_2', type: 'tableCell', langs: { en: slot('默认按轮次交错') } },
+            ],
+          },
+        ],
+      },
+    ]);
+    const prepared = preparedFor(doc, 'b_row_body');
+    expect(prepared.request.source).toBe('| `--order <round-robin\\|sequential>` | 默认按轮次交错 |');
+    expect(prepared.request.source).toContain('\\|');
+
+    // The model may echo the source verbatim; the escaped pipe must survive round-tripping.
+    const validation = validateUnitOutput(doc, prepared, prepared.request.source);
+    expect(validation.ok).toBe(true);
+
+    const applied = applyValidatedTranslation(doc, prepared, validation.value!);
+    const table = applied.model.blocks[0];
+    if (table?.type !== 'table' || table.children[0]?.type !== 'tableRow') {
+      throw new Error('No table row');
+    }
+    const cell = table.children[0].children[0];
+    const content = cell?.type === 'tableCell' ? cell.langs['zh-CN']?.content ?? [] : [];
+    expect(content).toContainEqual({
+      type: 'text',
+      text: '--order <round-robin|sequential>',
+      marks: [{ type: 'code' }],
+    });
   });
 
   it('reports row cell coordinates, column mismatch and empty source cells', () => {

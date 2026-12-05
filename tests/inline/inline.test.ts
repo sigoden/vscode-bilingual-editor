@@ -70,6 +70,13 @@ describe('inline markdown', () => {
     );
   });
 
+  it('accepts a natural CJK-to-Latin translation beyond the old 4x ratio', () => {
+    const source: InlineNode[] = [{ type: 'text', text: '顺序执行，不并发，避免限流和资源竞争。' }];
+    const output =
+      'Execute sequentially without concurrency to avoid rate limiting and resource contention.';
+    expect(validateInlineTranslation(source, output).ok).toBe(true);
+  });
+
   it('still rejects degenerate output for longer text', () => {
     const source: InlineNode[] = [
       { type: 'text', text: 'Round-trip guarantees are documented below in this section.' },
