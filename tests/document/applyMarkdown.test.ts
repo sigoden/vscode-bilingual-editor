@@ -74,11 +74,10 @@ describe('markdown source sync', () => {
     expect(result.translationUnitIds).toEqual(['b_code']);
   });
 
-  it('keeps the recorded source Markdown path after a sync', () => {
+  it('does not add a source Markdown path to meta', () => {
     const model = documentWith([
       paragraph('b_p', { en: slot('Hello'), 'zh-CN': target('你好') }),
     ]);
-    model.meta.sourceMarkdownPath = 'docs/source.md';
 
     const result = previewMarkdownSync(model, 'Hello world\n', {
       sourceLang: 'en',
@@ -86,7 +85,7 @@ describe('markdown source sync', () => {
     });
 
     expect(result.changed).toBe(true);
-    expect(result.model.meta.sourceMarkdownPath).toBe('docs/source.md');
+    expect(result.model.meta).not.toHaveProperty('sourceMarkdownPath');
   });
 
   it('imports frontmatter as a translatable block and updates end-of-line metadata', () => {

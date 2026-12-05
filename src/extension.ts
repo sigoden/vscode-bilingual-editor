@@ -2,7 +2,6 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { DocumentManager } from './editor/documentManager';
 import { BilingualEditorProvider } from './editor/bilingualEditorProvider';
-import { encodeSourceMarkdownPath } from './editor/markdownSource';
 import { legacyImportTargetPath, workspaceImportTargetPath } from './editor/importTargetPath';
 import { VIEW_TYPE } from './editor/protocol';
 import { createStarterDocument, migrate } from './document/migration';
@@ -164,7 +163,6 @@ async function importMarkdown(sourceUri?: vscode.Uri): Promise<void> {
   const uri = vscode.Uri.file(managed ?? legacy);
   await closeEditorsFor(uri);
   await ensureParentDirectory(uri);
-  document.meta.sourceMarkdownPath = encodeSourceMarkdownPath(uri, selected);
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeDocument(document)));
   if (fromActiveEditor) {
     manager?.markImportTranslateOnOpen(uri);

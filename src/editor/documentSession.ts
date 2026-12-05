@@ -66,11 +66,7 @@ import type {
   WebviewMessage,
 } from './protocol';
 import { Persistence } from './persistence';
-import {
-  encodeSourceMarkdownPath,
-  resolveSourceMarkdownPath,
-  sourceMarkdownPickerUri,
-} from './markdownSource';
+import { markdownPickerUri } from './markdownSource';
 import { exportMarkdown } from './markdownExport';
 import { DocumentHistory } from './history';
 import { TranslationState } from './translationState';
@@ -452,8 +448,8 @@ export class DocumentSession implements vscode.Disposable {
   }
 
   /**
-   * Reads the Markdown source recorded in the document. When there is no usable
-   * path, the user picks one and the choice is saved into the document.
+   * Asks the user for a Markdown source on every sync, then applies it to the
+   * primary side. The chosen file is not recorded in the document.
    */
   async syncFromSourceMarkdown(): Promise<void> {
     if (this.disposed || this.readOnly || this.invalid) {
@@ -461,33 +457,18 @@ export class DocumentSession implements vscode.Disposable {
       return;
     }
 
-    const stored = this.model.meta.sourceMarkdownPath;
-    let uri = stored ? resolveSourceMarkdownPath(this.uri, stored) : undefined;
-    if (uri) {
-      try {
-        const stat = await vscode.workspace.fs.stat(uri);
-        if (stat.type & vscode.FileType.Directory) {
-          uri = undefined;
-        }
-      } catch {
-        uri = undefined;
-      }
-    }
-    if (!uri) {
-      const selected = await vscode.window.showOpenDialog({
-        canSelectMany: false,
-        filters: { Markdown: ['md', 'markdown'] },
-        title: 'Select Source Markdown',
-        defaultUri: sourceMarkdownPickerUri(this.uri),
-      });
-      const chosen = selected?.[0];
-      if (!chosen || this.disposed) {
-        return;
-      }
-      uri = chosen;
+    const selected = await vscode.window.showOpenDialog({
+      canSelectMany: false,
+      filters: { Markdown: ['md', 'markdown'] },
+      title: 'Select Source Markdown',
+      defaultUri: markdownPickerUri(this.uri),
+    });
+    const chosen = selected?.[0];
+    if (!chosen || this.disposed) {
+      return;
     }
 
-    await this.syncFromMarkdown(uri);
+    await this.syncFromMarkdown(chosen);
   }
 
   /**
@@ -514,20 +495,7 @@ export class DocumentSession implements vscode.Disposable {
     if (this.disposed || this.readOnly || this.invalid) {
       return;
     }
-    const encoded = encodeSourceMarkdownPath(this.uri, sourceUri);
-    const previous = this.model.meta.sourceMarkdownPath;
-    if (previous && previous !== encoded) {
-      const oldUri = resolveSourceMarkdownPath(this.uri, previous);
-      const oldName = oldUri ? path.basename(oldUri.fsPath) : previous;
-      this.toastToAll('info', `Source Markdown changed from ${oldName} to ${path.basename(sourceUri.fsPath)}.`);
-    }
-    await this.applyMarkdownSource(markdown, path.basename(sourceUri.fsPath), encoded);
-    // A cancelled or unchanged load still remembers the chosen source file.
-    if (!this.disposed && !this.readOnly && !this.invalid && this.model.meta.sourceMarkdownPath !== encoded) {
-      this.model.meta.sourceMarkdownPath = encoded;
-      this.model.meta.updatedAt = new Date().toISOString();
-      this.persistence.schedule();
-    }
+    await this.applyMarkdownSource(markdown, path.basename(sourceUri.fsPath));
     logInfo(`Loaded source Markdown for ${this.uri.fsPath} from ${sourceUri.fsPath}.`);
   }
 
@@ -537,7 +505,7 @@ export class DocumentSession implements vscode.Disposable {
    * blocks are marked outdated. Changed and added units are queued for
    * translation after the write.
    */
-  async applyMarkdownSource(markdown: string, sourceName: string, sourcePath?: string): Promise<void> {
+  async applyMarkdownSource(markdown: string, sourceName: string): Promise<void> {
     if (this.disposed) {
       return;
     }
@@ -595,9 +563,6 @@ export class DocumentSession implements vscode.Disposable {
       return;
     }
 
-    if (sourcePath !== undefined) {
-      preview.model.meta.sourceMarkdownPath = sourcePath;
-    }
     const nextText = serializeDocument(preview.model);
     const validation = validateDocumentText(nextText);
     if (!validation.ok) {

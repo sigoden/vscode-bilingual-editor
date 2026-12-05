@@ -119,8 +119,7 @@ export async function run(): Promise<void> {
 
   const imported = vscode.Uri.joinPath(workspaceFolder.uri, '.bilingual', 'docs', 'guide.bilingual.json');
   const importedText = new TextDecoder().decode(await vscode.workspace.fs.readFile(imported));
-  const parsed = JSON.parse(importedText) as { meta: { sourceMarkdownPath?: string } };
-  assert.strictEqual(parsed.meta.sourceMarkdownPath, 'docs/guide.md');
+  assert.ok(!importedText.includes('sourceMarkdownPath'), 'import should not record the source path');
   assert.ok(importedText.includes('Hello from the integration test.'));
   await assert.rejects(
     async () => vscode.workspace.fs.stat(vscode.Uri.joinPath(docs, 'guide.bilingual.json')),
@@ -185,7 +184,7 @@ export async function run(): Promise<void> {
   );
   const openedLegacy = await vscode.workspace.openTextDocument(legacy);
   assert.ok(
-    openedLegacy.getText().includes('docs/legacy.md'),
-    'reuse should sync and record the source',
+    openedLegacy.getText().includes('Hello from the integration test.'),
+    'reuse should sync the pending source into the document',
   );
 }

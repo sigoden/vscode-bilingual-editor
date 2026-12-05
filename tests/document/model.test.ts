@@ -48,17 +48,15 @@ describe('serialization', () => {
     expect(serializeDocument(parsed)).toBe(first);
   });
 
-  it('round trips the optional source Markdown path with fixed key order', () => {
-    const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
-    doc.meta.sourceMarkdownPath = 'docs/source.md';
-    const text = serializeDocument(doc);
-    expect(text.indexOf('"sourceMarkdownPath"')).toBeLessThan(text.indexOf('"createdAt"'));
-    const parsed = parseText(text);
-    expect(parsed.meta.sourceMarkdownPath).toBe('docs/source.md');
-    expect(serializeDocument(parsed)).toBe(text);
-    expect(serializeDocument(documentWith([paragraph('b_one', { en: slot('Hello') })]))).not.toContain(
-      'sourceMarkdownPath',
-    );
+  it('drops the legacy source Markdown path on load and write', () => {
+    const legacy = JSON.parse(
+      serializeDocument(documentWith([paragraph('b_one', { en: slot('Hello') })])),
+    ) as { meta: Record<string, unknown> };
+    legacy.meta.sourceMarkdownPath = 'docs/source.md';
+
+    const parsed = parseText(JSON.stringify(legacy));
+    expect(parsed.meta).not.toHaveProperty('sourceMarkdownPath');
+    expect(serializeDocument(parsed)).not.toContain('sourceMarkdownPath');
   });
 
   it('round trips leading and trailing whitespace with fixed key order', () => {

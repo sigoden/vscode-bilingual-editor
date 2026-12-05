@@ -176,6 +176,11 @@ button:focus-visible {
   background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground));
 }
 
+.toolbar-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .chip {
   padding: 2px 8px;
   border-radius: 10px;

@@ -6,7 +6,6 @@ import { exportMarkdownPath } from '../../src/editor/exportTargetPath';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'repo');
 
 interface ExportOptions {
-  linkedSourcePath?: string;
   workspaceFolder?: string;
   outputDirectory?: string;
   lang?: string;
@@ -14,7 +13,6 @@ interface ExportOptions {
 
 function exported(bilingualPath: string, options: ExportOptions = {}): string {
   return exportMarkdownPath({
-    ...(options.linkedSourcePath ? { linkedSourcePath: options.linkedSourcePath } : {}),
     bilingualPath,
     workspaceFolder: 'workspaceFolder' in options ? options.workspaceFolder : root,
     outputDirectory: options.outputDirectory ?? '.bilingual',
@@ -23,32 +21,6 @@ function exported(bilingualPath: string, options: ExportOptions = {}): string {
 }
 
 describe('export target paths', () => {
-  it('uses the linked source Markdown as-is for the source export', () => {
-    expect(
-      exported(path.join(root, '.bilingual', 'docs', 'guide.bilingual.json'), {
-        linkedSourcePath: path.join(root, 'docs', 'guide.md'),
-      }),
-    ).toBe(path.join(root, 'docs', 'guide.md'));
-  });
-
-  it('inserts the target language into the linked source file name', () => {
-    expect(
-      exported(path.join(root, '.bilingual', 'docs', 'guide.bilingual.json'), {
-        linkedSourcePath: path.join(root, 'docs', 'guide.md'),
-        lang: 'zh-CN',
-      }),
-    ).toBe(path.join(root, 'docs', 'guide.zh-CN.md'));
-  });
-
-  it('keeps the linked source extension for target exports', () => {
-    expect(
-      exported(path.join(root, '.bilingual', 'guide.bilingual.json'), {
-        linkedSourcePath: path.join(root, 'guide.markdown'),
-        lang: 'ja',
-      }),
-    ).toBe(path.join(root, 'guide.ja.markdown'));
-  });
-
   it('reverses the managed import mapping', () => {
     expect(exported(path.join(root, '.bilingual', 'docs', 'guide.bilingual.json'))).toBe(
       path.join(root, 'docs', 'guide.md'),

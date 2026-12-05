@@ -2,8 +2,6 @@ import * as path from 'node:path';
 import { DEFAULT_IMPORT_DIRECTORY, normalizeDirectory } from './importTargetPath';
 
 export interface ExportMarkdownPathInput {
-  /** Absolute fsPath of the linked source Markdown, when the document records one. */
-  linkedSourcePath?: string;
   /** fsPath of the `.bilingual.json` document. */
   bilingualPath: string;
   /** fsPath of the workspace folder that owns the document. */
@@ -15,13 +13,13 @@ export interface ExportMarkdownPathInput {
 }
 
 /**
- * Default export path for a bilingual document: the linked source Markdown
- * when the document records one, otherwise the inverse of the import mapping.
- * Managed documents map `<root>/.bilingual/docs/guide.bilingual.json` back to
- * `<root>/docs/guide.md`; anything else falls back to a sibling Markdown file.
+ * Default export path for a bilingual document: the inverse of the import
+ * mapping. Managed documents map `<root>/.bilingual/docs/guide.bilingual.json`
+ * back to `<root>/docs/guide.md`; anything else falls back to a sibling
+ * Markdown file.
  */
 export function exportMarkdownPath(input: ExportMarkdownPathInput): string {
-  const sourcePath = input.linkedSourcePath ?? reverseImportPath(input);
+  const sourcePath = reverseImportPath(input);
   return input.lang === undefined ? sourcePath : insertLanguage(sourcePath, input.lang);
 }
 

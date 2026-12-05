@@ -1,32 +1,19 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { readSettings } from '../config/settings';
+import { exportMarkdownPath } from './exportTargetPath';
 
 /**
- * Stores the source Markdown path relative to the workspace folder that owns
- * the bilingual document, so a project can be moved without breaking the link.
- * Documents outside a workspace keep an absolute path.
+ * Default location for the source Markdown file picker: the directory of the
+ * Markdown file that the export mapping reverses from this document. Falls
+ * back to the bilingual document's own directory for external documents.
  */
-export function encodeSourceMarkdownPath(bilingualUri: vscode.Uri, sourceUri: vscode.Uri): string {
+export function markdownPickerUri(bilingualUri: vscode.Uri): vscode.Uri {
   const folder = vscode.workspace.getWorkspaceFolder(bilingualUri);
-  if (!folder) {
-    return sourceUri.fsPath;
-  }
-  return path.relative(folder.uri.fsPath, sourceUri.fsPath).split(path.sep).join('/');
-}
-
-/** Returns undefined when a relative path cannot be resolved (no workspace). */
-export function resolveSourceMarkdownPath(bilingualUri: vscode.Uri, stored: string): vscode.Uri | undefined {
-  if (path.isAbsolute(stored)) {
-    return vscode.Uri.file(stored);
-  }
-  const folder = vscode.workspace.getWorkspaceFolder(bilingualUri);
-  if (!folder) {
-    return undefined;
-  }
-  return vscode.Uri.file(path.resolve(folder.uri.fsPath, ...stored.split(/[\\/]+/)));
-}
-
-export function sourceMarkdownPickerUri(bilingualUri: vscode.Uri): vscode.Uri {
-  const folder = vscode.workspace.getWorkspaceFolder(bilingualUri);
-  return folder ? folder.uri : vscode.Uri.file(path.dirname(bilingualUri.fsPath));
+  const candidate = exportMarkdownPath({
+    bilingualPath: bilingualUri.fsPath,
+    ...(folder ? { workspaceFolder: folder.uri.fsPath } : {}),
+    outputDirectory: readSettings().import.outputDirectory,
+  });
+  return vscode.Uri.file(path.dirname(candidate));
 }

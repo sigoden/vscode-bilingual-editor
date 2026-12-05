@@ -4,7 +4,6 @@ import { documentToMarkdown } from '../document/markdown/export';
 import { readSettings } from '../config/settings';
 import { logError, logInfo } from '../utils/log';
 import { exportMarkdownPath } from './exportTargetPath';
-import { resolveSourceMarkdownPath } from './markdownSource';
 
 export type MarkdownExportSide = 'primary' | 'secondary';
 
@@ -17,8 +16,8 @@ export interface MarkdownExportSession {
 
 /**
  * Writes one side of the document to a user-chosen Markdown file. The default
- * path prefers the linked source Markdown, then reverses the import mapping;
- * target exports insert the language code before the extension.
+ * path reverses the import mapping; target exports insert the language code
+ * before the extension.
  */
 export async function exportMarkdown(
   session: MarkdownExportSession,
@@ -28,10 +27,7 @@ export async function exportMarkdown(
     await session.flush();
     const lang =
       which === 'primary' ? session.model.meta.primaryLang : session.model.meta.secondaryLang;
-    const stored = session.model.meta.sourceMarkdownPath;
-    const linked = stored ? resolveSourceMarkdownPath(session.uri, stored) : undefined;
     const target = exportMarkdownPath({
-      ...(linked ? { linkedSourcePath: linked.fsPath } : {}),
       bilingualPath: session.uri.fsPath,
       workspaceFolder: vscode.workspace.getWorkspaceFolder(session.uri)?.uri.fsPath,
       outputDirectory: readSettings().import.outputDirectory,

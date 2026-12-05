@@ -15,8 +15,6 @@ interface ToolbarProps {
 
 const TRANSLATE_ICON =
   'M12.87,15.07L10.33,12.56L10.36,12.53C12.1,10.59 13.34,8.36 14.07,6H17V4H10V2H8V4H1V6H12.17C11.5,7.92 10.44,9.75 9,11.35C8.07,10.32 7.3,9.19 6.69,8H4.69C5.42,9.63 6.42,11.17 7.67,12.56L2.58,17.58L4,19L9,14L12.11,17.11L12.87,15.07M18.5,10H16.5L12,22H14L15.12,19H19.87L21,22H23L18.5,10M15.88,17L17.5,12.67L19.12,17H15.88Z';
-const SYNC_ICON =
-  'M12,18A6,6 0 0,1 6,12C6,11 6.25,10.03 6.7,9.2L5.24,7.74C4.46,8.97 4,10.43 4,12A8,8 0 0,0 12,20V23L16,19L12,15M12,4V1L8,5L12,9V6A6,6 0 0,1 18,12C18,13 17.75,13.97 17.3,14.8L18.76,16.26C19.54,15.03 20,13.57 20,12A8,8 0 0,0 12,4Z';
 const ELLIPSIS_ICON =
   'M4 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm5 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm5 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0z';
 
@@ -127,16 +125,6 @@ export function Toolbar({
         >
           <ToolbarIcon path={TRANSLATE_ICON} viewBox="0 0 24 24" />
         </button>
-        <button
-          type="button"
-          className="toolbar-icon"
-          aria-label="Sync from source"
-          onClick={onSyncFromMarkdown}
-          disabled={readOnly}
-          title="Sync from source: apply updates from the source Markdown file to the primary column. Existing translations are kept."
-        >
-          <ToolbarIcon path={SYNC_ICON} viewBox="0 0 24 24" />
-        </button>
         <div className="toolbar-more" ref={moreRef}>
           <button
             type="button"
@@ -152,6 +140,19 @@ export function Toolbar({
           </button>
           {menuOpen ? (
             <div className="toolbar-menu" role="menu" aria-label="More actions">
+              <button
+                type="button"
+                role="menuitem"
+                className="toolbar-menu-item"
+                disabled={readOnly}
+                title="Choose a Markdown file and apply its updates to the primary column."
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSyncFromMarkdown();
+                }}
+              >
+                Sync from source
+              </button>
               <button
                 type="button"
                 role="menuitem"

@@ -11,8 +11,6 @@ export interface DocumentMeta {
   secondaryLang: LangCode;
   createdAt: string;
   updatedAt: string;
-  /** Path to the Markdown source, relative to its workspace folder when possible. */
-  sourceMarkdownPath?: string;
   /** Line endings of the source Markdown; LF is assumed when omitted. */
   eol?: 'lf' | 'crlf';
   /** Blank-line prefix before the first block, including any spaces and tabs. */

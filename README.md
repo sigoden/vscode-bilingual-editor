@@ -44,8 +44,8 @@ Your original `.md` file is untouched. The bilingual document goes into a `.bili
 
 ## Markdown files
 
-- **Sync from Source** in the toolbar pulls later changes from the original `.md` into the document.
-- **Export Source Markdown** and **Export Target Markdown** in the toolbar's **More** menu write either column to a `.md` file. Exports are copies — the `.bilingual.json` file remains the source of truth.
+- **Sync from Source** in the toolbar's **More** menu pulls later changes from a `.md` file into the primary column. Each click asks you to choose the file; the path is not remembered. Re-importing the same Markdown reuses the existing document and syncs it automatically.
+- **Export Source Markdown** and **Export Target Markdown** write either column to a `.md` file. The default name reverses the import mapping (`.bilingual/docs/guide.bilingual.json` → `docs/guide.md`). Exports are copies — the `.bilingual.json` file remains the source of truth and does not record the source path.
 - Headings, quotes, lists, tables, code blocks, images, frontmatter and horizontal rules are supported. Unusual Markdown is kept as read-only text rather than dropped.
 
 ## Good to know

@@ -172,9 +172,6 @@ export function serializeDocument(doc: BilingualDocument): string {
     meta: {
       primaryLang: doc.meta.primaryLang,
       secondaryLang: doc.meta.secondaryLang,
-      ...(doc.meta.sourceMarkdownPath !== undefined
-        ? { sourceMarkdownPath: doc.meta.sourceMarkdownPath }
-        : {}),
       ...(doc.meta.eol !== undefined ? { eol: doc.meta.eol } : {}),
       ...(doc.meta.leadingWhitespace !== undefined
         ? { leadingWhitespace: doc.meta.leadingWhitespace }

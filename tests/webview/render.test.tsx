@@ -209,7 +209,6 @@ describe('webview React app', () => {
     expect(container.querySelector('input[aria-label="Primary language"]')).not.toBeNull();
     expect(container.querySelector('input[aria-label="Secondary language"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="Retranslate"]')).not.toBeNull();
-    expect(container.querySelector('button[aria-label="Sync from source"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="More"]')).not.toBeNull();
     expect(container.querySelector('.toolbar')?.textContent).not.toContain('Settings');
     expect(container.textContent).toContain('Hello from the webview smoke test.');
@@ -599,17 +598,23 @@ describe('webview React app', () => {
         await new Promise((resolve) => setTimeout(resolve, 60));
       });
 
-      const syncButton = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Sync from source"]',
-      );
-      expect(syncButton?.title).toContain('source Markdown file');
-      expect(container.querySelectorAll('.toolbar-actions button').length).toBe(3);
+      const more = container.querySelector<HTMLButtonElement>('button[aria-label="More"]');
+      expect(container.querySelectorAll('.toolbar-actions button').length).toBe(2);
 
       await act(async () => {
-        syncButton?.click();
+        more?.click();
+      });
+      const syncItem = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ).find((item) => item.textContent === 'Sync from source');
+      expect(syncItem?.title).toContain('Choose a Markdown file');
+
+      await act(async () => {
+        syncItem?.click();
       });
 
       expect(posted.slice(postedBefore)).toContainEqual({ type: 'syncFromMarkdown' });
+      expect(container.querySelector('[role="menu"]')).toBeNull();
     } finally {
       await act(async () => {
         root?.unmount();
@@ -639,7 +644,6 @@ describe('webview React app', () => {
       });
       const buttonByLabel = (label: string) =>
         container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-      expect(buttonByLabel('Sync from source')?.title).toContain('source Markdown file');
       expect(buttonByLabel('Retranslate')?.title).toContain('API costs');
       expect(buttonByLabel('Retranslate')?.disabled).toBe(false);
       expect(container.querySelector('.save-chip')).toBeNull();
@@ -647,10 +651,20 @@ describe('webview React app', () => {
       expect(container.querySelector('.toolbar-actions')?.textContent).toBe('');
 
       await act(async () => {
+        buttonByLabel('More')?.click();
+      });
+      const syncItem = () =>
+        Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+          (item) => item.textContent === 'Sync from source',
+        );
+      expect(syncItem()?.title).toContain('Choose a Markdown file');
+      expect(syncItem()?.disabled).toBe(false);
+
+      await act(async () => {
         root?.render(<Toolbar {...props} readOnly />);
       });
       expect(buttonByLabel('Retranslate')?.disabled).toBe(true);
-      expect(buttonByLabel('Sync from source')?.disabled).toBe(true);
+      expect(syncItem()?.disabled).toBe(true);
       expect(buttonByLabel('More')?.disabled).toBe(false);
     } finally {
       await act(async () => {
@@ -692,12 +706,14 @@ describe('webview React app', () => {
       const items = () =>
         Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
       expect(items().map((item) => item.textContent)).toEqual([
+        'Sync from source',
         'Export source markdown',
         'Export target markdown',
       ]);
+      expect(items().map((item) => item.disabled)).toEqual([true, false, false]);
 
       await act(async () => {
-        items()[0]?.click();
+        items()[1]?.click();
       });
       expect(exports).toEqual(['primary']);
       expect(container.querySelector('[role="menu"]')).toBeNull();
@@ -715,7 +731,7 @@ describe('webview React app', () => {
         more?.click();
       });
       await act(async () => {
-        items()[1]?.click();
+        items()[2]?.click();
       });
       expect(exports).toEqual(['primary', 'secondary']);
     } finally {
