@@ -993,16 +993,20 @@ describe('webview React app', () => {
       });
       const bar = () => container.querySelector<HTMLElement>('.status-bar');
       const fill = () => bar()?.querySelector<HTMLElement>('.status-bar-progress');
+      const label = () => bar()?.querySelector<HTMLElement>('.status-bar-progress-text');
       expect(bar()?.getAttribute('data-progress')).toBe('hidden');
       expect(fill()?.style.width).toBe('0%');
+      // An idle queue is not reported: no "queue: 0/4" placeholder.
+      expect(label()).toBeNull();
 
       // A single-unit translation never fills the status bar.
       await send(status({ running: 1, completed: 0, total: 1 }));
       expect(bar()?.getAttribute('data-progress')).toBe('hidden');
+      expect(label()).toBeNull();
 
       await send(status({ running: 2, pending: 10, completed: 5, total: 17 }));
       expect(bar()?.getAttribute('data-progress')).toBe('active');
-      expect(bar()?.textContent).toContain('progress: 5/17');
+      expect(label()?.textContent).toContain('progress: 5/17');
       expect(Number.parseFloat(fill()?.style.width ?? '0')).toBeCloseTo(29.41, 1);
       expect(fill()?.getAttribute('aria-hidden')).toBe('true');
 

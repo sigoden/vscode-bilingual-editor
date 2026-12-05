@@ -127,7 +127,7 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
         ? `progress: ${queue.total}/${queue.total} \u00b7 ${progress.failed} failed`
         : progress.phase === 'complete'
           ? `progress: ${queue.total}/${queue.total}`
-          : `queue: ${queue.running}/${queue.maxConcurrency}`;
+          : '';
 
   const progressTitle =
     progress.phase === 'active'
@@ -136,7 +136,7 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
         ? `${queue.total} units finished; ${progress.failed} failed`
         : progress.phase === 'complete'
           ? `${queue.total} units translated`
-          : `${queue.pending} units waiting; up to ${queue.maxConcurrency} run at once`;
+          : '';
 
   return (
     <footer className="status-bar" data-progress={progress.phase}>
@@ -189,9 +189,11 @@ export function StatusBar({ doc, statuses, queue, readOnly }: StatusBarProps) {
           read-only
         </span>
       ) : null}
-      <span className="status-bar-progress-text" title={progressTitle} aria-live="polite">
-        {progressText}
-      </span>
+      {progress.phase !== 'hidden' ? (
+        <span className="status-bar-progress-text" title={progressTitle} aria-live="polite">
+          {progressText}
+        </span>
+      ) : null}
     </footer>
   );
 }
