@@ -164,6 +164,7 @@ export function App() {
         provider={provider}
         readOnly={readOnly || invalid}
         onSetLanguages={(primary, secondary) => void handleSetLanguages(primary, secondary)}
+        onSwapLanguages={() => postMessage({ type: 'swapLanguages' })}
         onSyncFromMarkdown={() => postMessage({ type: 'syncFromMarkdown' })}
         onRetranslateAll={() => void handleRetranslateAll()}
         onExportMarkdown={(which) => postMessage({ type: 'exportMarkdown', which })}

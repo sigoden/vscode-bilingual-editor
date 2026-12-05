@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkInvariants } from '../../src/document/invariants';
 import { serializeDocument } from '../../src/document/serialize';
 import { restoreSnapshot, revisionAfterBatch } from '../../src/editor/sessionState';
+import { swapDocumentLanguages } from '../../src/document/swap';
 import { documentWith, paragraph, slot } from '../factories';
 
 describe('session state', () => {
@@ -30,6 +31,26 @@ describe('session state', () => {
       slot('译文', { revision: 5, origin: 'ai', derivedFrom: { lang: 'en', revision: 3 } }),
     );
     expect(second?.type === 'paragraph' && second.langs['zh-CN']?.origin).toBe('user');
+  });
+
+  it('restores the language roles from the snapshot recorded before a swap', () => {
+    const original = documentWith([
+      paragraph('b_one', {
+        en: slot('Source', { revision: 3 }),
+        'zh-CN': slot('译文', { revision: 5, origin: 'ai', derivedFrom: { lang: 'en', revision: 3 } }),
+      }),
+    ]);
+    const snapshot = serializeDocument(original);
+    const swapped = swapDocumentLanguages(original, '2026-02-02T00:00:00.000Z');
+    expect(swapped.meta.primaryLang).toBe('zh-CN');
+
+    const restored = restoreSnapshot(snapshot, 5);
+
+    expect(restored.docRevision).toBe(6);
+    expect(restored.model.meta.primaryLang).toBe('en');
+    expect(restored.model.meta.secondaryLang).toBe('zh-CN');
+    expect(restored.model.blocks).toEqual(original.blocks);
+    expect(checkInvariants(restored.model)).toEqual([]);
   });
 
   it('rejects a snapshot that would violate the document invariants', () => {

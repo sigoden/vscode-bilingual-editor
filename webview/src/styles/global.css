@@ -118,6 +118,10 @@ button:focus-visible {
   border-color: var(--vscode-inputValidation-errorBorder, #f14c4c);
 }
 
+.toolbar-swap {
+  margin-inline: 2px;
+}
+
 .toolbar-actions {
   margin-left: auto;
   display: flex;

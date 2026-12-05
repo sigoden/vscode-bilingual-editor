@@ -6,7 +6,7 @@ Bilingual Editor shows the same document in two columns. Write in the left colum
 
 Use it to translate articles and docs, keep notes in two languages, or review a translation side by side.
 
-![BilingualEditor](https://github.com/user-attachments/assets/71e5783a-08a9-48c6-a0c3-b64f222c9933)
+![BilingualEditor](https://github.com/user-attachments/assets/069085ab-fd86-4f3d-939e-954dca5536c0)
 
 Set your language and the other language in the editor's Settings panel, then choose a translation service there. **Mock** works without an API key.
 
@@ -41,6 +41,12 @@ Use this when the text already exists, usually in another language.
 Usually the original text lands on the left and your language on the right. Translation starts once the document opens; you may be asked to confirm first. If the file is already in your language, the other column is translated instead.
 
 Your original `.md` file is untouched. The bilingual document goes into a `.bilingual` folder in your project (`docs/guide.md` → `.bilingual/docs/guide.bilingual.json`). Set `bilingualEditor.import.outputDirectory` in Settings to keep it beside the Markdown instead.
+
+## Swap languages
+
+**Swap languages** in the toolbar exchanges the two language roles. The same bilingual content stays in the document; only the left and right roles change, so the translation becomes the source and vice versa. Press **Undo** once to restore the previous order.
+
+Swapping does not change your Markdown files. **Sync from Source** still writes the primary column, which is the new language after a swap.
 
 ## Markdown files
 

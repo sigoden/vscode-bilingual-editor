@@ -209,6 +209,7 @@ describe('webview React app', () => {
     expect(container.querySelector('input[aria-label="Primary language"]')).not.toBeNull();
     expect(container.querySelector('input[aria-label="Secondary language"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="Retranslate"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Swap languages"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="More"]')).not.toBeNull();
     expect(container.querySelector('.toolbar')?.textContent).not.toContain('Settings');
     expect(container.textContent).toContain('Hello from the webview smoke test.');
@@ -623,6 +624,39 @@ describe('webview React app', () => {
     }
   });
 
+  it('posts swapLanguages from the toolbar button', async () => {
+    const { App } = await import('../../webview/src/App');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | undefined;
+    const postedBefore = posted.length;
+
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: initMessage() }));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+
+      const swap = container.querySelector<HTMLButtonElement>('button[aria-label="Swap languages"]');
+      expect(swap).not.toBeNull();
+      expect(swap?.title).toBe('Swap source and target languages (undoable)');
+
+      await act(async () => {
+        swap?.click();
+      });
+      expect(posted.slice(postedBefore)).toContainEqual({ type: 'swapLanguages' });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
+  });
+
   it('describes toolbar actions and disables retranslation when read-only', async () => {
     const { Toolbar } = await import('../../webview/src/components/Toolbar');
     const doc = documentWith([paragraph('b_one', { en: slot('Hello') })]);
@@ -633,6 +667,7 @@ describe('webview React app', () => {
       doc,
       provider: null,
       onSetLanguages: () => undefined,
+      onSwapLanguages: () => undefined,
       onSyncFromMarkdown: () => undefined,
       onRetranslateAll: () => undefined,
       onExportMarkdown: () => undefined,
@@ -646,6 +681,8 @@ describe('webview React app', () => {
         container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
       expect(buttonByLabel('Retranslate')?.title).toContain('API costs');
       expect(buttonByLabel('Retranslate')?.disabled).toBe(false);
+      expect(buttonByLabel('Swap languages')?.disabled).toBe(false);
+      expect(buttonByLabel('Swap languages')?.title).toContain('Swap source and target languages');
       expect(container.querySelector('.save-chip')).toBeNull();
       expect(container.textContent).not.toMatch(/\b(Unsaved|Saved)\b/);
       expect(container.querySelector('.toolbar-actions')?.textContent).toBe('');
@@ -664,6 +701,7 @@ describe('webview React app', () => {
         root?.render(<Toolbar {...props} readOnly />);
       });
       expect(buttonByLabel('Retranslate')?.disabled).toBe(true);
+      expect(buttonByLabel('Swap languages')?.disabled).toBe(true);
       expect(syncItem()?.disabled).toBe(true);
       expect(buttonByLabel('More')?.disabled).toBe(false);
     } finally {
@@ -686,6 +724,7 @@ describe('webview React app', () => {
       provider: null,
       readOnly: true,
       onSetLanguages: () => undefined,
+      onSwapLanguages: () => undefined,
       onSyncFromMarkdown: () => undefined,
       onRetranslateAll: () => undefined,
       onExportMarkdown: (which: 'primary' | 'secondary') => exports.push(which),

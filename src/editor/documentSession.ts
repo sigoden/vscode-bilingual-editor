@@ -21,6 +21,7 @@ import {
   validateDocumentText,
 } from '../document/migration';
 import { serializeDocument } from '../document/serialize';
+import { swapDocumentLanguages } from '../document/swap';
 import { previewMarkdownSync, type MarkdownSyncResult } from '../document/sync/applyMarkdown';
 import { deriveCodeBlockStatus, deriveImageStatus, deriveStatus, type RuntimeBlockState } from '../document/status';
 import {
@@ -655,6 +656,9 @@ export class DocumentSession implements vscode.Disposable {
       }
       case 'setLanguages':
         void this.setLanguages(message.primaryLang, message.secondaryLang);
+        return;
+      case 'swapLanguages':
+        void this.swapLanguages();
         return;
       case 'settings':
         void this.saveSettings(
@@ -1399,6 +1403,47 @@ export class DocumentSession implements vscode.Disposable {
     }
   }
 
+  /**
+   * Exchanges the two language roles as one undoable write. In-flight
+   * translations are dropped so a late result cannot land on the new source.
+   */
+  private async swapLanguages(): Promise<void> {
+    if (this.readOnly || this.invalid) {
+      this.toastToAll('warning', 'This document is read-only and cannot swap languages.');
+      return;
+    }
+    if (this.model.meta.primaryLang === this.model.meta.secondaryLang) {
+      return;
+    }
+
+    // Persist pending edits first so the swap is a standalone history step.
+    await this.persistence.flush();
+    if (this.disposed || this.readOnly || this.invalid) {
+      return;
+    }
+
+    this.clearTranslationState();
+    this.model = swapDocumentLanguages(this.model);
+    this.docRevision += 1;
+    this.persistence.schedule();
+    await this.persistence.flush();
+
+    const expected = serializeDocument(this.model);
+    if (this.document.getText() !== this.adaptedText(expected)) {
+      this.toastToAll('error', 'Could not write the swapped languages.');
+      return;
+    }
+
+    this.rebuildStatuses();
+    logInfo(
+      `Languages swapped for ${this.uri.fsPath}: ${this.model.meta.primaryLang}->${this.model.meta.secondaryLang}.`,
+    );
+    for (const view of this.views.values()) {
+      this.post(view.webview, this.stateMessage('language'));
+    }
+    this.retranslateOutdated();
+  }
+
   private async setLanguages(primaryLang?: LangCode, secondaryLang?: LangCode): Promise<void> {
     if (this.readOnly || this.invalid) {
       return;
@@ -1644,8 +1689,16 @@ export class DocumentSession implements vscode.Disposable {
     }
     try {
       const next = migrate(JSON.parse(text));
+      const previousPrimary = this.model.meta.primaryLang;
+      const previousSecondary = this.model.meta.secondaryLang;
       const reason: StateReason = 'external';
       this.model = next;
+      if (
+        previousPrimary !== next.meta.primaryLang ||
+        previousSecondary !== next.meta.secondaryLang
+      ) {
+        this.clearTranslationState();
+      }
       this.lastValidText = text;
       this.persistence.acceptExternalText(text);
       this.persistence.setSuspended(false);
